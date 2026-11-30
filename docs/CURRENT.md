@@ -2,7 +2,7 @@
 
 **Heute** bündelt die freigegebenen Angebote. **Wo ist was?** zeigt Orte als Liste und bietet den optionalen Dorfplan an. **Mein Abend** enthält den Merkzettel und die eigenen Rudel, **Postfach** bündelt Gespräche, Beitrittsanfragen und Rückmeldungen des Teams. **Fotos** öffnet die Fotowand mit den vorhandenen Freigaben. Mein Profil bleibt oben.
 
-Unter **Gäste-App → Abend oder Vorlage → Stationen → Private Rudel** kann die Redaktion Rudel und bei privaten Abenden die Weitergabe des Gästezugangs im Einladungslink konfigurieren. Die Einstellung gilt nach Freigabe. Einladungen sind nur für den gewählten Abend gültig. Ein Gruppenadmin entscheidet über den Beitritt. QR-Codes entstehen direkt im Browser. Gruppen, Mitgliedschaften und Nachrichten laufen über D1 und den vorhandenen Live-Kanal. Die Aufbewahrungsdauer für Nachrichten folgt der Einstellung des Abends.
+Unter **Gäste-App → Abend oder Vorlage → Stationen → Private Rudel** kann die Redaktion Rudel und bei privaten Abenden die Weitergabe des Gästezugangs im Einladungslink konfigurieren. Die Einstellung gilt nach Freigabe. Einladungen sind nur für den gewählten Abend gültig. Ein Gruppenadmin entscheidet über den Beitritt. QR-Codes entstehen direkt im Browser. Gruppen, Mitgliedschaften und Nachrichten laufen über D1 und den vorhandenen Live-Kanal. Die Aufbewahrungsdauer für Nachrichten folgt der Einstellung des Abends. Unter **Digitale Spielrunden** lässt sich die Suche nach neuen Runden für einen Abend ausschalten. Bestehende Runden bleiben dabei erhalten.
 
 # Spiele und Ausstattung in der Gäste-App · 30. November 2026
 
