@@ -25,7 +25,7 @@ export function createGuestAccount({readProfile,signIn,getName,onName,onChange=(
  async function login(name){
   if(preview){const profile={name};publish({status:'preview',profile,error:''});onName(name,{preview:true});return profile;}
   if(signing)return signing;
-  signing=(async()=>{await signIn(name);const profile=await readProfile();publish({status:'active',profile,error:''});onName(profile.name,{signedIn:true});return profile;})();
+  signing=(async()=>{const profile=(await signIn(name))??await readProfile();publish({status:'active',profile,error:''});onName(profile.name,{signedIn:true});return profile;})();
   try{return await signing;}catch(error){publish({status:guestAccessError(error)?'missing':'unavailable',profile:null,error:error.message});throw error;}finally{signing=null;}
  }
  function loginForm(){return '<section class="re-profile-access" aria-label="Dein Gastzugang"><h3>Dein Gastzugang</h3><p>Dein Vorname genügt. Ein Passwort brauchst du für diesen Abend nicht.</p>'+(formError?guestError(formError):'')+'<form data-profile-login class="re-form"><div class="re-field"><label for="profile-login-name">Dein Vorname</label><input id="profile-login-name" name="name" maxlength="32" autocomplete="given-name" autocapitalize="words" value="'+esc(loginDraft)+'" required></div><button type="submit" class="re-btn" '+(busy?'disabled':'')+'>'+(busy?'Du wirst angemeldet …':'Anmelden und weitermachen')+'</button></form></section>';}

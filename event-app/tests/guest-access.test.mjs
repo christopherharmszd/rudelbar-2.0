@@ -31,3 +31,18 @@ test('editorial preview entry remains local and never calls guest sign-in',async
   await account.login('Vorschau');assert.equal(name,'Vorschau');assert.equal(calls,0);assert.equal(account.state.status,'preview');
  }finally{globalThis.document=old;}
 });
+
+test('sign-in reuses the verified profile and skips a duplicate request', async()=>{
+ const old=globalThis.document;globalThis.document={addEventListener(){}};
+ try{
+  const verified={name:'Alex',revision:2};
+  let reads=0;
+  const account=createGuestAccount({
+   signIn:async()=>verified,readProfile:async()=>{reads++;return verified;},
+   getName:()=>'',onName:()=>{},isOpen:()=>true,features:()=>({}),actions:{}
+  });
+  assert.deepEqual(await account.login('Alex'),verified);
+  assert.equal(account.state.status,'active');
+  assert.equal(reads,0);
+ }finally{globalThis.document=old;}
+});

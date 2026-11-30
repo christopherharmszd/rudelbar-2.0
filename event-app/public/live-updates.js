@@ -20,15 +20,15 @@ function tick(){
  const healthy=socket?.readyState===1&&now()-lastMessage<90000;
  if(socket?.readyState===1&&!healthy){close();unavailable();schedule();}
  if(healthy)return;
- for(const item of watchers)if(!item.stopped&&(!item.enabled||item.enabled())&&now()-item.lastFallback>=item.fallbackMs){item.lastFallback=now();Promise.resolve().then(item.callback).catch(()=>{});}
+ for(const item of watchers)if(!item.stopped&&(!item.enabled||item.enabled())&&(!item.fallbackEnabled||item.fallbackEnabled())&&now()-item.lastFallback>=item.fallbackMs){item.lastFallback=now();Promise.resolve().then(item.callback).catch(()=>{});}
 }
 export function connectLiveUpdates(url){if(url!==endpoint){close();endpoint=url||'';attempt=0;lastMessage=0;}if(endpoint){clock??=setInterval(tick,10000);open();}}
 export function stopLiveUpdates(){endpoint='';close();}
 export function hasLiveUpdates(){return !!endpoint;}
 export function liveUpdatesHealthy(){return socket?.readyState===1&&now()-lastMessage<90000;}
 export function cancelLiveUpdates(timer){if(typeof timer==='function')timer();else clearInterval(timer);}
-export function watchLiveUpdates(callback,{topics=['inbox'],fallbackMs=30000,enabled,onUnavailable}={}){
- const item={callback,topics,fallbackMs:Math.max(30000,fallbackMs),enabled,onUnavailable,lastFallback:now(),stopped:false};watchers.add(item);clock??=setInterval(tick,10000);
+export function watchLiveUpdates(callback,{topics=['inbox'],fallbackMs=30000,enabled,fallbackEnabled,onUnavailable}={}){
+ const item={callback,topics,fallbackMs:Math.max(30000,fallbackMs),enabled,fallbackEnabled,onUnavailable,lastFallback:now(),stopped:false};watchers.add(item);clock??=setInterval(tick,10000);
  return ()=>{item.stopped=true;watchers.delete(item);if(!watchers.size&&!endpoint){clearInterval(clock);clock=null;}};
 }
 document.addEventListener('visibilitychange',()=>{visible=isVisible();if(!visible)close();else{announce(null);open();}});

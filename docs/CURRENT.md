@@ -1,3 +1,9 @@
+# Abrufe in der Gäste-App · 30. November 2026
+
+Abgelaufene Gastzugänge starten keinen periodischen Konfigurationsabruf mehr. Beim Wiederanzeigen des Tabs darf die App die Abenddaten einmal auffrischen. Bei einer 401-Antwort stoppt die App die Meldungsverbindung bis zur nächsten Anmeldung. Eine erfolgreiche Anmeldung verwendet das bereits verifizierte Profil erneut.
+
+Der Reithallen-Ablauf benötigte im isolierten Vergleich 37 statt 116 Sanity-Aufrufe. Die 200 anschließenden Gäste-Konfigurationsabrufe erzeugten keine Sanity-Aufrufe. Bei 150 gleichzeitig verbundenen lokalen Gästen las der gemeinsame Live-Kanal alle fünf Sekunden einmal aus D1. Die tatsächliche Einrichtung mit Backstage-Navigation und veröffentlichter Abnahme verbrauchte im Messfenster 71 Sanity-Versuche. Danach wurde das Tageslimit wieder auf 1.000 gesetzt.
+
 # Redaktionsbudget · 30. November 2026
 
 Der Backstage-Zähler erreichte um 13:55 Uhr Berliner Zeit sein Tageslimit von 1.000 Sanity-Versuchen. Website-Builds und öffentliche CDN-Aufrufe laufen außerhalb dieses Zählers. Die vorhandene Gäste-Freigabe wird aus D1 geladen. Die Limits von 1.000 Versuchen je UTC-Tag und 20.000 je UTC-Monat bleiben bestehen.

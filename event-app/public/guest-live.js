@@ -2,7 +2,7 @@ import {watchLiveUpdates} from './live-updates.js';
 import {stationInteraction} from './station-actions.js';
 import {createGuestSession} from './guest-session.js';
 import {normalizeGuestError,guestError} from './guest-access.js';
-import {createNotificationCenter} from './notifications.js?v=190-runtime1';
+import {createNotificationCenter} from './notifications.js?v=190-idle1';
 export function createGuestLive({root,screen,getExperience,getEventId,getName,accessCode,preview,navigate,update,onAction,onOpenChat,onOpenWall,onOpenRaffle,onOpenPair,getExtraInbox,loadExtraInbox,onAuthRequired=()=>{}}){
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const icon=n=>`<i data-lucide="${n}" aria-hidden="true"></i>`;
@@ -19,7 +19,7 @@ export function createGuestLive({root,screen,getExperience,getEventId,getName,ac
   if(preview)throw new Error('Die Vorschau zeigt die Formulare. Senden ist in der geöffneten Gäste-App möglich.');
   const [route,...rest]=path.split('&'),url='/api/guest'+route+(method==='GET'?'?abend='+encodeURIComponent(getEventId())+(rest.length?'&'+rest.join('&'):''):'');
   const response=await fetch(url,{method,credentials:'same-origin',cache:'no-store',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify({...body,eventId:getEventId(),accessCode}):undefined}),data=await response.json();
-  if(!response.ok){if(response.status===401){guestSession.invalidate();onAuthRequired();}const error=new Error(data.error||'Gerade nicht erreichbar.');error.status=response.status;throw normalizeGuestError(error);}return data;
+  if(!response.ok){if(response.status===401){guestSession.invalidate();notices.stop();onAuthRequired();}const error=new Error(data.error||'Gerade nicht erreichbar.');error.status=response.status;throw normalizeGuestError(error);}return data;
  }
  const guestSession=createGuestSession({getName,connect:name=>api('/session','POST',{name}),verify:()=>api('/profile')});
  const ensureSession=guestSession.ensure;
@@ -86,6 +86,6 @@ export function createGuestLive({root,screen,getExperience,getEventId,getName,ac
    const focused=document.activeElement,typing=focused?.name==='reply',caret=typing?focused.selectionStart:null,scroll=window.scrollY;update();if(typing){const input=screen.querySelector('[name=reply]');input?.focus({preventScroll:true});if(input&&caret!==null)input.setSelectionRange(caret,caret);}window.scrollTo({top:scroll,behavior:'instant'});
   }catch{}finally{refreshing=false;}
  }
- watchLiveUpdates(refresh,{topics:['inbox','configuration']});
+ watchLiveUpdates(refresh,{topics:['inbox','configuration'],enabled:()=>guestSession.ready});
  return {api,checkSession:guestSession.check,signIn:guestSession.signIn,openNoticeSettings:()=>notices.open({setup:true}),mark:(id,seq)=>notices.mark(id,seq),ensureSession,renderPage,startNotices(){notices.resume();return notices.start();},mountNotices:()=>notices.mount(),openConversation:loadConversation,setView(page,id){if(page!==state.page||(id||'')!==state.selected)viewVersion++;state.page=page;state.selected=id||'';},onEnter(page){if(page==='messages')loadList();},requestCount:()=>state.requests.length,async logout(){await api('/logout','POST',{});notices.stop();guestSession.invalidate();state.requests=[];state.detail=null;state.replyDraft='';}};
 }

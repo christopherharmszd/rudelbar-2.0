@@ -10,5 +10,5 @@ export function createGuestSession({getName,connect,verify,onMissingName=()=>{}}
   try{return await pending;}finally{pending=null;}
  }
  async function signIn(name){ready=false;await connect(name);const profile=verify?await verify():undefined;ready=true;return profile;}
- return {ensure,signIn,check:async()=>{ready=false;return ensure();},invalidate(){ready=false;}};
+ return {ensure,signIn,get ready(){return ready;},check:async()=>{ready=false;return ensure();},invalidate(){ready=false;}};
 }

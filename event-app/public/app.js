@@ -18,8 +18,8 @@
   const {mountGuestMap}=await import(preview?'/abend-preview/guest-map.js':'/guest-map.js');
   const {stationInteraction}=await import(preview?'/abend-preview/station-actions.js':'/station-actions.js');
   const {resetGuestApp}=await import(preview?'/abend-preview/guest-reset.js':'/guest-reset.js');
-  const {createGuestAccount}=await import(preview?'/abend-preview/guest-access.js':'/guest-access.js');
-  const {createGuestLive}=await import(preview?'/abend-preview/guest-live.js?v=190-runtime1':'/guest-live.js?v=190-runtime1');
+  const {createGuestAccount}=await import(preview?'/abend-preview/guest-access.js?v=190-idle1':'/guest-access.js?v=190-idle1');
+  const {createGuestLive}=await import(preview?'/abend-preview/guest-live.js?v=190-idle1':'/guest-live.js?v=190-idle1');
   const live=createGuestLive({root,screen,getExperience:()=>experience,getEventId:()=>activeEventId,getName:()=>state.name,accessCode,preview,navigate:(v,id)=>go(v,id),update:()=>render(),onAction:e=>analytics.track(e),onOpenChat:id=>social?.open({conversationId:id}),onOpenWall:()=>memoryWall?.open({mine:true}),onOpenRaffle:()=>raffle?.open(),onOpenPair:id=>encounters?.chat(id),getExtraInbox:()=>[social?.tiles(),encounters?.tiles()].filter(Boolean).join(''),loadExtraInbox:()=>Promise.all([social?.list(),encounters?.list()]),onAuthRequired:()=>account?.invalidate()});
   const {createGuestSocial}=await import(preview?'/abend-preview/guest-social.js':'/guest-social.js');
   social=createGuestSocial({api:live.api,ensureSession:options=>account.ensure(options),preview,mark:(id,seq)=>live.mark(id,seq),onName:name=>{state.name=name;save();render();account?.check();}});
@@ -135,7 +135,7 @@
     if(action==='reload'){location.reload();return;}
     go(action,target.dataset.id||'');
   });
-  root.addEventListener('submit',async event=>{if(event.target.id!=='name-form')return;event.preventDefault();const form=event.target,input=form.elements.firstname,name=input.value.trim(),submit=form.querySelector('[type=submit]');if(submit.disabled)return;if(!name){input.setCustomValidity('Verrätst du uns noch deinen Vornamen?');input.reportValidity();return;}submit.disabled=true;form.querySelector('[role=alert]')?.remove();try{await account.login(name.slice(0,32));live.startNotices();analytics.refresh();}catch(error){const p=document.createElement('p');p.className='re-error';p.setAttribute('role','alert');p.textContent=error.message;submit.before(p);}finally{submit.disabled=false;}});
+  root.addEventListener('submit',async event=>{if(event.target.id!=='name-form')return;event.preventDefault();const form=event.target,input=form.elements.firstname,name=input.value.trim(),submit=form.querySelector('[type=submit]');if(submit.disabled)return;if(!name){input.setCustomValidity('Verrätst du uns noch deinen Vornamen?');input.reportValidity();return;}submit.disabled=true;form.querySelector('[role=alert]')?.remove();try{await account.login(name.slice(0,32));}catch(error){const p=document.createElement('p');p.className='re-error';p.setAttribute('role','alert');p.textContent=error.message;submit.before(p);}finally{submit.disabled=false;}});
   root.addEventListener('input',event=>event.target.setCustomValidity?.(''));
   root.addEventListener('focusin',event=>root.classList.toggle('is-editing',event.target.matches('input,textarea,select')));
   root.addEventListener('focusout',()=>setTimeout(()=>root.classList.toggle('is-editing',document.activeElement?.matches('input,textarea,select')),0));
@@ -167,8 +167,8 @@
       const refreshEndpoint=`/api/experience?abend=${encodeURIComponent(experience.eventId)}${accessCode?'&zugang='+encodeURIComponent(accessCode):''}`;
       let checking=false;
       const check=async()=>{if(checking||document.visibilityState==='hidden')return;checking=true;try{const r=await fetch(refreshEndpoint,{cache:'no-store'}),data=await r.json();if(data.state==='closed')showClosed(data.event);else if(r.ok&&data.experience){const changed=experience?.revision!==data.experience.revision;experience=data.experience;if(changed&&!['welcome','name'].includes(view))render();}}catch{}finally{checking=false;}};
-      watchLiveUpdates(check,{topics:['configuration'],fallbackMs:60000,enabled:()=>!!state.name});
+      watchLiveUpdates(check,{topics:['configuration'],fallbackMs:60000,enabled:()=>!!state.name,fallbackEnabled:()=>account.state.status==='active'});
     }
-    view=state.name?'home':'welcome';history.replaceState({view,selected:''},'',location.href);render();account.check().then(()=>{if(account.state.status==='active'){live.startNotices();analytics.refresh();}});if(query.get('kontext')==='raffle')raffle.open();else if(query.get('wall')==='1')memoryWall.open({mine:true});else if(query.get('postfach')==='1'||query.get('anfrage')){if(query.get('anfrage'))live.openConversation(query.get('anfrage'));else go('messages');}
+    view=state.name?'home':'welcome';history.replaceState({view,selected:''},'',location.href);render();account.check();if(query.get('kontext')==='raffle')raffle.open();else if(query.get('wall')==='1')memoryWall.open({mine:true});else if(query.get('postfach')==='1'||query.get('anfrage')){if(query.get('anfrage'))live.openConversation(query.get('anfrage'));else go('messages');}
   }catch(error){nav.hidden=true;root.querySelector('.re-header-place').textContent='Gemeinsam. Überall.';screen.innerHTML=heading('Wir sind gleich wieder da.','Ein kurzer Moment.',error.message)+button('Erneut versuchen','reload');icons();}
 })();

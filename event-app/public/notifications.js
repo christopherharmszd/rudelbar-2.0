@@ -48,7 +48,7 @@ export function createNotificationCenter({api,initialize=async()=>{},openRequest
    if(baseline!==null&&latest>baseline&&latest>already){store(key(':last-alert-clock-v2'),latest);announce(state.items[0]);}baseline=Math.max(baseline||0,latest);mount();renderDialog();
   }catch{}finally{polling=false;}
  }
- async function start(){if(disabled||state.started||state.starting||stopped)return;state.starting=true;try{await initialize();state.started=true;await poll();if(supported())await settings();state.ready=true;mount();if(updatesUrl)connectLiveUpdates(typeof updatesUrl==='function'?updatesUrl():updatesUrl);}catch{}finally{state.starting=false;}}
+ async function start(){if(disabled||state.started||state.starting||stopped)return;state.starting=true;try{await initialize();state.started=true;await poll();if(stopped)return;if(supported())await settings();if(stopped)return;state.ready=true;mount();if(updatesUrl)connectLiveUpdates(typeof updatesUrl==='function'?updatesUrl():updatesUrl);}catch{}finally{state.starting=false;}}
  async function mark(id,seq){if(document.visibilityState==='hidden'||dialog?.open)return;if(!id||!Number.isSafeInteger(seq))return;try{await api('/notifications/read','POST',{id,seq});await poll();}catch{}}
  async function action(name){
   if(name==='setup'){await open({setup:true});return;}

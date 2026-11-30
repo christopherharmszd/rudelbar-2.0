@@ -27,3 +27,21 @@ test('unavailable connections use a minimum 30-second fallback and bounded recon
 test('a security change clears protected views, closes the connection and rechecks access once',async()=>{
  const s=fixture();let refresh=0,cleared=0;s.watchLiveUpdates(()=>refresh++,{topics:['wall'],onUnavailable:()=>cleared++});s.connectLiveUpdates('/api/guest/updates');const socket=s.sockets[0];socket.receive({type:'ready',topics:[]});socket.receive({type:'change',topics:['security']});await s.advance(0);assert.equal(cleared,1);assert.equal(socket.readyState,3);assert.equal(refresh,1);assert.equal(s.sockets.length,1);
 });
+
+test('a saved name without an active guest session refreshes on return but never polls in the background',async()=>{
+ const s=fixture();
+ let calls=0,active=false;
+ s.watchLiveUpdates(()=>calls++,{topics:['configuration'],fallbackMs:60000,fallbackEnabled:()=>active});
+ await s.advance(10*60000);
+ assert.equal(calls,0);
+ s.document.visibilityState='hidden';s.listeners.visibilitychange();
+ s.document.visibilityState='visible';s.listeners.visibilitychange();
+ await s.advance(0);
+ assert.equal(calls,1);
+ active=true;
+ await s.advance(60000);
+ assert.equal(calls,2);
+ active=false;
+ await s.advance(10*60000);
+ assert.equal(calls,2);
+});
