@@ -1,8 +1,7 @@
-import {cleanRaffle,raffleIssues,uniformChoice,outcomeReserves} from '../../shared/raffle.mjs';
+import {cleanRaffle,raffleIssues,raffleTerms,uniformChoice,outcomeReserves} from '../../shared/raffle.mjs';
 import {managesEvent,hasRole,requirePermission} from './permissions.mjs';
 import {hash,id,fail,text} from './wall-policy.mjs';
 const DAY=86400000;
-const storedTerms=({presentation,...terms})=>JSON.stringify(terms);
 const displayCopy=(config,change=config?.presentation)=>{
  if(!change)return config;
  return {...config,title:change.title||config.title,rules:change.intro||config.rules,noShowPolicy:change.collection||config.noShowPolicy,
@@ -23,7 +22,7 @@ export function createRaffles(env,{context,visitor,randomFill,notify=async()=>{}
  const sessionSql='EXISTS(SELECT 1 FROM guest_sessions s JOIN guest_participations p ON p.id=s.participation_id JOIN guest_profiles g ON g.id=p.profile_id WHERE s.id=? AND p.id=? AND s.revoked_at IS NULL AND s.expires_at>? AND p.closed_at IS NULL AND g.closed_at IS NULL)';
  async function start(user,eventId,configId){
   requirePermission(mayRun(user,eventId));const {action}=await active(eventId,configId),issues=raffleIssues({enabled:true,actions:[action]});if(issues.length)fail(issues.join(' '));
-  const encoded=storedTerms(action),digest=await hash(encoded),old=await first('SELECT * FROM raffle_campaigns WHERE event_id=? AND config_id=?',[eventId,configId]);
+  const encoded=raffleTerms(action),digest=await hash(encoded),old=await first('SELECT * FROM raffle_campaigns WHERE event_id=? AND config_id=?',[eventId,configId]);
   if(old){if(old.config_hash!==digest)fail('Diese Aktion hat bereits einen festgelegten Regelstand. Für geänderte Regeln eine neue Aktionskennung verwenden.',409);if(old.state==='ended')fail('Diese Aktion ist beendet. Eine neue Aktion braucht eine neue Kennung.',409);return staff(user,eventId,configId);}
   const now=Date.now(),c={id:crypto.randomUUID()};await atomic([
    db.prepare("INSERT OR IGNORE INTO raffle_campaigns(id,event_id,config_id,config_json,config_hash,state,created_at,expires_at) VALUES(?,?,?,?,?,'open',?,?)").bind(c.id,eventId,configId,encoded,digest,now,now+action.retentionDays*DAY),
@@ -55,7 +54,7 @@ export function createRaffles(env,{context,visitor,randomFill,notify=async()=>{}
  }
  async function enter(person,configId,input){
   const {ctx,action}=await active(person.event_id,configId),c=await campaign(person.event_id,configId),old=await first('SELECT id,status FROM raffle_entries WHERE campaign_id=? AND profile_id=?',[c.id,person.profile_id]);
-  if(old)return {...await mine(person),replayed:true};if(c.config_hash!==await hash(storedTerms(action))||c.state!=='open')fail('Die Anmeldung ist nicht mehr geöffnet.',409);
+  if(old)return {...await mine(person),replayed:true};if(c.config_hash!==await hash(raffleTerms(action))||c.state!=='open')fail('Die Anmeldung ist nicht mehr geöffnet.',409);
   if(input.agree!==true||input.rulesVersion!==c.config.rulesVersion||!Number.isSafeInteger(input.age)||![0,16,18].includes(input.age)||input.age<c.config.minAge||typeof input.publicConsent!=='boolean')fail('Bitte die Teilnahmebedingungen und erforderliche Alters-Selbstauskunft bestätigen.');
   let codeHash='';if(c.config.admission==='issued-code'){if(typeof input.code!=='string'||!/^[a-f0-9]{64}$/.test(input.code.trim()))fail('Bitte deinen Teilnahme-Code vom Team eintragen.');codeHash=await hash(input.code.trim());}
   const entryId=crypto.randomUUID(),now=Date.now(),guard=c.config.admission==='issued-code'?" AND EXISTS(SELECT 1 FROM raffle_codes WHERE campaign_id=? AND code_hash=? AND claimed_profile IS NULL)":'';
@@ -80,7 +79,7 @@ export function createRaffles(env,{context,visitor,randomFill,notify=async()=>{}
  async function drawOnce(user,eventId,configId,input){
   requirePermission(mayRun(user,eventId));const c=await campaign(eventId,configId),operation=id(input.operationKey),requestHash=await drawHash(input),old=await first('SELECT * FROM raffle_draws WHERE campaign_id=? AND operation_key=?',[c.id,operation]);
   if(old){if(old.request_hash!==requestHash)fail('Dieser Auftrag gehört zu einer anderen Ziehung.',409);return {draw:dto(old),replayed:true};}
-  const {ctx,action}=await active(eventId,configId);if(c.state!=='frozen'||c.revision!==input.revision||await hash(storedTerms(action))!==c.config_hash)fail('Zuerst die Anmeldung schließen und den aktuellen Stand prüfen.',409);
+  const {ctx,action}=await active(eventId,configId);if(c.state!=='frozen'||c.revision!==input.revision||await hash(raffleTerms(action))!==c.config_hash)fail('Zuerst die Anmeldung schließen und den aktuellen Stand prüfen.',409);
   let previous=null,slotId=crypto.randomUUID(),options=[],cardId='',generation=1,reason='';
   if(input.replace){previous=await first('SELECT d.*,s.options_json,s.card_id FROM raffle_draws d JOIN raffle_slots s ON s.id=d.slot_id WHERE d.id=? AND d.campaign_id=?',[id(input.replace),c.id]);if(!previous||!['cancelled','expired'].includes(previous.state)||(await first('SELECT MAX(generation) AS n FROM raffle_draws WHERE slot_id=?',[previous.slot_id])).n!==previous.generation)fail('Nur der zuletzt aufgehobene oder verfallene Gewinn kann ersetzt werden.',409);reason=text(input.reason,500,true);if(c.config.format==='cards'&&input.physicalRecovered!==true)fail('Vor Neuausgabe muss die alte Gewinnkarte zurückgegeben und entwertet sein.');slotId=previous.slot_id;options=JSON.parse(previous.options_json);cardId=previous.card_id;generation=previous.generation+1;}
   else if(c.config.format==='wheel')options=c.config.wheelOutcomes;

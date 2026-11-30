@@ -1,5 +1,6 @@
 export const RAFFLE_DEFAULTS=Object.freeze({enabled:false,actions:[]});
 export const RAFFLE_FORMATS=Object.freeze({direct:'Direkte Preisziehung',virtual:'Virtuelle Ziehung',wheel:'Echtes Glücksrad',cards:'Physische Gewinnkarten'});
+export const raffleTerms=({presentation,...terms})=>JSON.stringify(terms);
 const fail=message=>{throw Object.assign(new Error(message),{status:400});};
 const id=v=>{if(typeof v!=='string'||!/^[a-z0-9][a-z0-9-]{0,79}$/i.test(v))fail('Bitte eine gültige Aktionskennung verwenden.');return v;};
 const text=(v,max)=>{if(typeof v!=='string'||v.length>max)fail('Bitte die Texte der Gewinnaktion prüfen.');return v.trim();};

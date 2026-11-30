@@ -145,6 +145,8 @@ test('an existing raffle keeps its ticket and rules when approved guest copy cha
   await s.service.start(s.admin,'evening',s.a.id);
   assert.equal((await s.enter(0)).actions[0].ticketNumber,'001');
   s.ctx.release.config.raffle.actions[0].presentation={title:'Verlosung des Abends',intro:'Hol dir dein Los.',prizes:{first:'Rudel-Moment'}};
+  const {releaseContinuity}=await import('../lib/release-continuity.mjs');
+  assert.deepEqual(await releaseContinuity(s.db,'evening',s.ctx.release.config),[]);
   const replay=await s.enter(0),second=await s.enter(1);
   assert.equal(replay.actions[0].title,'Verlosung des Abends');
   assert.equal(replay.actions[0].ticketNumber,'001');
