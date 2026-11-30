@@ -3,6 +3,7 @@ import { readFile, writeFile, mkdir, readdir } from "node:fs/promises";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import sharp from "sharp";
+import { loadPublishedContent, publicConfig } from "../src/content.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const production = process.argv.includes("--production");
@@ -17,29 +18,19 @@ for (const args of [["build", "--outDir", `dist/${target}`], ["build", "--ssr", 
   if (result.status !== 0) process.exit(result.status || 1);
 }
 
-async function published(type) {
-  const url = new URL(`https://uywmld5e.api.sanity.io/v2025-02-19/data/query/${environment.VITE_SANITY_DATASET}`);
-  url.searchParams.set("perspective", "published");
-  url.searchParams.set("query", `*[_type == "${type}" && archived != true]`);
-  for (let attempt = 0; attempt < 3; attempt++) {
-    try {
-      let response = await fetch(url, { signal: AbortSignal.timeout(20000) });
-      if (response.status === 402) {
-        const cdnUrl = new URL(url);
-        cdnUrl.hostname = cdnUrl.hostname.replace(".api.sanity.io", ".apicdn.sanity.io");
-        cdnUrl.searchParams.set("cacheMode", "noStale");
-        console.warn(`Sanity ${type}: API quota exhausted, reading published content from the API CDN.`);
-        response = await fetch(cdnUrl, { signal: AbortSignal.timeout(20000) });
-      }
-      if (!response.ok) throw new Error(`Sanity ${type}: HTTP ${response.status}`);
-      const data = await response.json();
-      if (!Array.isArray(data.result)) throw new Error(`Sanity ${type}: invalid response`);
-      return data.result;
-    } catch (error) { if (attempt === 2) throw error; }
+async function published() {
+  const config = publicConfig(environment);
+  if (!config) throw new Error("Missing Sanity project or dataset for the site build.");
+  try {
+    return await loadPublishedContent(config, AbortSignal.timeout(20000), { cdn: false });
+  } catch (error) {
+    if (error.status !== 402) throw error;
+    console.warn("Sanity API quota exhausted, reading published content from the API CDN.");
+    return loadPublishedContent(config, AbortSignal.timeout(20000));
   }
 }
-const [events, team, posts] = await Promise.all([published("rudelEvent"), published("rudelTeamMember"), published("rudelPost")]);
-const content = { events, team, posts, preview: false };
+const content = await published();
+const { events, team, posts } = content;
 const escape = value => String(value || "").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 const json = value => JSON.stringify(value).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
 const slug = value => String(value || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/ß/g, "ss").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 90);

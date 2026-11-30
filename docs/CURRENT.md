@@ -1,3 +1,11 @@
+# Betrieb und Sanity-Abrufe · 30. November 2026
+
+Die D1-Sicherung wurde lokal erfolgreich wiederhergestellt. Die drei additiven Migrationen 0016–0018 sind auf der laufenden Datenbank angewendet. Backstage ist unter Version `f3c418b1-22b2-4924-91f1-84690172fb7e` mit aktivem Abrufbudget veröffentlicht. Vor der Erstübernahme hat der Zähler seit Aktivierung keine Sanity-Versuche erfasst. Die Limits bleiben bei 1.000 Versuchen pro UTC-Tag und 20.000 pro UTC-Monat für diesen Worker.
+
+Der Inhaber hat Sanity Growth für das bestehende Projekt aktiviert. Direkte öffentliche Abrufe antworten wieder erfolgreich. Die administrative Erstübernahme erfolgt in Backstage unter [Betriebsdaten](https://rudelbar-cms-staging.christopher-harms.workers.dev/betriebsdaten) mit dem bestehenden Redaktionszugang. Danach Gäste-Worker und den bestehenden privaten Abend prüfen. Abrechnungsdaten, Datenbankinhalte und private Links gehören nicht in dieses Repository.
+
+Staging- und Produktionswebsite bauen wieder. Der Website-Code bündelt Termine, Team und Aktuelles in einer veröffentlichten Inhaltsabfrage. Browser verwenden dafür den Sanity-CDN. Der statische Build verwendet einen direkten Abruf und wechselt bei HTTP 402 auf den CDN. Website-Builds, öffentliche Browser-Abrufe und Notfallredaktion liegen außerhalb des Backstage-Budgets.
+
 # Architekturumbau · lokal geprüft, noch nicht veröffentlicht · 12. November 2026
 
 Der freigegebene Umbau trennt Laufzeitabrufe von Sanity: explizite D1-Projektion, ein gemeinsamer Änderungsverteiler pro aktivem Abend, geteilte Browserverbindung und feste Sanity-Abrufbudgets. Anwendungscode `2c7b7a845a49f78adf904167e2bc06120162169c` ist auf GitHub gesichert, lokaler Dateibaum exakt abgeglichen. 275 Tests sowie isolierte Cloudflare-Runtime-, Serviceketten-, Mengen- und Gesamtabendprüfungen erfolgreich. 150 verbundene Geräte benötigen einen Kontrollabruf je Intervall; 1.500 lokale Fotoeinreichungen erzeugten nach zwei initialen Quellabfragen keine weiteren Sanity-Zugriffe. Die Versuche sind keine Kosten-/Kapazitätszusage für den realen Betrieb.

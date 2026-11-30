@@ -1,8 +1,8 @@
 # Rudelbar veröffentlichen
 
-## Architekturumbau vom 12. November 2026: noch keine neue Veröffentlichung
+## Architekturumbau und Wiederinbetriebnahme
 
-Die Laufzeitumstellung ist lokal geprüft und als Entwicklungsstand gesichert. Keine echten Migrationen, keine Veröffentlichung und kein Tarifwechsel vorgenommen. Aktive Worker-Versionen bleiben die unten dokumentierten vom Gäste-Einstieg V1. Vor Aktivierung die vollständige Sicherungs-/Migrations-/Synchronisierungsfolge in [Runtime-Architektur](runtime-architecture-2026-11-11.md#wiederaufnahme-und-kontrollierte-aktivierung) abarbeiten. Eine vollständig vorbereitete D1-Projektion und die private Zugriffskontrolle sind Freigabevoraussetzungen. Sanity ist derzeit gesperrt; der Inhaber lässt das Upgrade zunächst offen. Nicht stillschweigend auf den alten unbegrenzten Sanity-Abfragebetrieb zurückschalten.
+Am 30. November wurde vor der Migration eine geschützte D1-Sicherung erstellt und lokal wiederhergestellt. Die drei additiven Migrationen wurden angewendet. Der Backstage-Worker mit aktivem Abrufbudget und die administrative Seite [Betriebsdaten](https://rudelbar-cms-staging.christopher-harms.workers.dev/betriebsdaten) sind veröffentlicht. Dort steht die Erstübernahme mit dem bestehenden Redaktionszugang bereit. Eine vollständige D1-Projektion und der private Zugangstest bleiben Freigabevoraussetzungen für den neuen Gäste-Worker. Für die übrige Reihenfolge gilt die [Runtime-Architektur](runtime-architecture-2026-11-11.md#wiederaufnahme-und-kontrollierte-aktivierung).
 
 ## Gäste-Einstieg V1 vom 11. November 2026
 

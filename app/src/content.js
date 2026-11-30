@@ -38,16 +38,21 @@ export function publicConfig(env) {
   return /^[a-z0-9-]+$/i.test(projectId || "") && /^[a-z0-9_-]+$/i.test(dataset || "") ? { projectId, dataset } : null;
 }
 
-export async function loadPublishedContent(config, signal) {
+export async function loadPublishedContent(config, signal, { cdn = true } = {}) {
   if (!config) return { events: previewEvents, team: previewTeam, posts: [], preview: true };
-  const base = `https://${config.projectId}.api.sanity.io/v2025-02-19/data/query/${config.dataset}`;
-  async function query(type) {
-    const url = `${base}?perspective=published&query=${encodeURIComponent(`*[_type == "${type}" && archived != true]`)}`;
-    const response = await fetch(url, { signal });
-    if (!response.ok) throw new Error(`Sanity HTTP ${response.status}`);
-    const data = await response.json();
-    return data.result || [];
-  }
-  const [events, team, posts] = await Promise.all([query("rudelEvent"), query("rudelTeamMember"), query("rudelPost")]);
+  const host = cdn ? "apicdn.sanity.io" : "api.sanity.io";
+  const url = new URL(`https://${config.projectId}.${host}/v2025-02-19/data/query/${config.dataset}`);
+  url.searchParams.set("perspective", "published");
+  url.searchParams.set("query", `{
+    "events": *[_type == "rudelEvent" && archived != true],
+    "team": *[_type == "rudelTeamMember" && archived != true],
+    "posts": *[_type == "rudelPost" && archived != true]
+  }`);
+  if (cdn) url.searchParams.set("cacheMode", "noStale");
+  const response = await fetch(url, { signal });
+  if (!response.ok) throw Object.assign(new Error(`Sanity HTTP ${response.status}`), { status: response.status });
+  const { result } = await response.json();
+  const { events, team, posts } = result || {};
+  if (![events, team, posts].every(Array.isArray)) throw new Error("Sanity returned incomplete public content.");
   return { events, team, posts, preview: false };
 }
