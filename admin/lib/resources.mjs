@@ -5,7 +5,8 @@ import {revisionToken} from './evening-review.mjs';
 import {cleanResources,resolveResources,sourceObjects,resourceKey,RESOURCE_VERSION,RESOURCE_STATE_ID,resourceSourcesVersion} from '../../shared/resources.mjs';
 export {RESOURCE_STATE_ID} from '../../shared/resources.mjs';
 import {compileResourceExperience} from '../../shared/resource-experience.mjs';
-import {catalogFor,peopleFor,strip} from './abend-service.mjs';
+import {CATALOG_ID} from '../../shared/experience.mjs';
+import {catalogFor,peopleFor,strip,PERSON_TYPE} from './abend-service.mjs';
 import {editsContent,requirePermission} from './permissions.mjs';
 export const RESOURCE_NODE_TYPE='rudelResource';
 export const RESOURCE_RELATION_TYPE='rudelRelationship';
@@ -17,6 +18,7 @@ const sorted=value=>JSON.stringify(value);
 export const resourcesVersion=resourceSourcesVersion;
 export function createResources(client){
  async function read(){
+  await client.prefetch?.({types:[RESOURCE_NODE_TYPE,RESOURCE_RELATION_TYPE,PERSON_TYPE],ids:['drafts.'+RESOURCE_STATE_ID,'drafts.'+CATALOG_ID,CATALOG_ID]});
   const [state,nodeDocs,relationDocs,catalog,people]=await Promise.all([
    client.getDocument('drafts.'+RESOURCE_STATE_ID),client.list(RESOURCE_NODE_TYPE),client.list(RESOURCE_RELATION_TYPE),
    catalogFor(client),peopleFor(client,{includeDeleted:true})

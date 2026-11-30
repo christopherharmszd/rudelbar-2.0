@@ -13,3 +13,36 @@ test('exhaustion prevents network access, while coalesced requests spend one att
  try{const beforeRequest=createSanityBudget(env),client=createSanity({projectId:'fixture',dataset:'staging',token:'local-only',memoizeReads:true,beforeRequest});await Promise.all(Array.from({length:50},()=>client.list('rudelAppPerson')));assert.equal(calls,1);await assert.rejects(()=>client.list('rudelAppPartner'),e=>e.status===429);assert.equal(calls,1);}
  finally{globalThis.fetch=original;db.connection.close();}
 });
+
+test('resource editing batches its five reads, then reloads in one query after the write',async()=>{
+ const {createResources}=await import('../lib/resources.mjs');
+ const original=globalThis.fetch;
+ const docs=new Map([['drafts.rudel-resource-state-v1',{_id:'drafts.rudel-resource-state-v1',_type:'rudelResourceState',_rev:'old'}]]);
+ const queries=[];
+ globalThis.fetch=async(url,options={})=>{
+  const parsed=new URL(url),params=parsed.searchParams;
+  if(options.method==='POST'){
+   queries.push('write');
+   for(const {patch,create} of JSON.parse(options.body).mutations){
+    if(patch)docs.set(patch.id,{...docs.get(patch.id),...patch.set,_rev:'updated'});
+    if(create)docs.set(create._id,{...create,_rev:'created'});
+   }
+   return Response.json({results:[]});
+  }
+  queries.push('read');
+  const types=JSON.parse(params.get('$types')||'[]'),ids=JSON.parse(params.get('$ids')||'[]');
+  assert.ok(types.length&&ids.length);
+  return Response.json({result:[...docs.values()].filter(doc=>types.includes(doc._type)||ids.includes(doc._id))});
+ };
+ try{
+  const client=createSanity({projectId:'fixture',dataset:'staging',token:'local-only',memoizeReads:true});
+  const service=createResources(client),existing=await service.load();
+  assert.deepEqual(queries,['read']);
+  const model=await service.save({accountId:'editor',roles:[{role:'editor'}]},{
+    ...existing,nodes:[{id:'hall',kind:'stand',name:'Reithalle'}]
+  });
+  assert.deepEqual(queries,['read','write','read']);
+  assert.equal(model.revision,'updated');
+  assert.equal(model.nodes[0].name,'Reithalle');
+ }finally{globalThis.fetch=original;}
+});

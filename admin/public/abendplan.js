@@ -9,7 +9,7 @@ import {createVenuePlansUI} from './venue-plans-ui.js?v=2';
 import {createMemberWizard} from './member-wizard.js?v=3';
 import {createAccountsUI} from './accounts-ui.js?v=8';
 import {createWebsiteEditor} from './website-editor.js?v=9';
-import {createResourcesUI} from './resources-ui.js?v=2';
+import {createResourcesUI} from './resources-ui.js?v=3';
 import {createContentWorkspace} from './content-workspace.js?v=menu1';
 import {createMenuCardsUI} from './menu-cards.js?v=2';
 import {createPlanningUI} from './planning-ui.js?v=3';
@@ -48,7 +48,7 @@ const venueUI=createVenuePlansUI({state,api,esc,button,field,area,dialog,toast,r
 const resourceUI=createResourcesUI({state,api,esc,icon,button,field,area,dialog,toast,render});
 const menuUI=createMenuCardsUI({state,api,esc,button,dialog,render,toast,save:saveConfig,icons,isEditor});
 const contentUI=createContentWorkspace({state,api,resourceUI,menuUI,esc,icon,button,field,area,dialog,toast,render,icons,onSaved:async()=>{await loadData();render();},onDelete:deleteCatalog,onRestore:restoreCatalog});
-const selectionUI=createResourceSelectionUI({state,api,esc,icon,button,field,area,dialog,toast,save:saveConfig,loadResources:()=>resourceUI.load(),isEditor:()=>isEditor()||!state.current?.template&&state.current?.event?.canManage!==false,eventPath});
+const selectionUI=createResourceSelectionUI({state,api,esc,icon,button,field,area,dialog,toast,save:saveConfig,loadResources:()=>resourceUI.load({reuse:true}),isEditor:()=>isEditor()||!state.current?.template&&state.current?.event?.canManage!==false,eventPath});
 const planningUI=createPlanningUI({state,api,esc,icon,field,area,button,dialog,toast,render,onSaved:async()=>{await loadData();render();},onCurrentSaved:async()=>{await loadData();await loadCurrent(state.current.event.eventId,undefined,!!state.current.template);render();},ensureSaved:()=>saveConfig(),editDetails:()=>editEvent(false)});
 async function loadData(){
  if(!hasEventAccess()){state.events=[];state.people=[];state.trash=[];state.partners=[];state.catalog={equipment:[],games:[],program:[],drinks:[],categories:[]};return;}

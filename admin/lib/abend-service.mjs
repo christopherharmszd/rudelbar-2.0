@@ -27,10 +27,18 @@ export function cleanEvent(input,eventId,previous){
   if(!Array.isArray(input.teamIds)||input.teamIds.length>100)fail('Bitte das Team prüfen.');
   return {eventId:validId(eventId),title:text(input.title,120,true),date,time:text(input.time,80),venue:text(input.venue,160),address:text(input.address,240),description:text(input.description,1200),visibility:input.visibility,teamIds:[...new Set(input.teamIds.map(validId))],linkedEventId:input.linkedEventId?validId(input.linkedEventId):'',sourceTemplateId:previous?.sourceTemplateId||'',sourceTemplateRevision:previous?.sourceTemplateRevision||'',accessCode:previous?.accessCode||token(),source:previous?.source||'app',archived:false};
 }
-export async function eventList(client){
-  const [web,own,configs,releases,people,runtime]=await Promise.all([(client.website||client).list('rudelEvent'),client.list(APP_EVENT_TYPE),client.list(EXPERIENCE_TYPE),client.list(RELEASE_TYPE),client.list(PERSON_TYPE),client.runtimeDb?releaseMetadata(client.runtimeDb):[]]);
+export async function eventList(client,focusEventId=''){
+  const runtime=client.runtimeDb?await releaseMetadata(client.runtimeDb):[];
+  const checkResources=!client.runtimeOnly&&runtime.some(r=>r.sourceResourcesVersion);
+  const webClient=client.website||client;
+  const types=[APP_EVENT_TYPE,EXPERIENCE_TYPE,RELEASE_TYPE,PERSON_TYPE];
+  const ids=checkResources?['drafts.'+RESOURCE_STATE_ID,'drafts.'+CATALOG_ID,CATALOG_ID]:[];
+  if(focusEventId)ids.push('drafts.'+experienceId(focusEventId),experienceId(focusEventId),'drafts.'+releaseDocId(focusEventId));
+  if(webClient===client)types.push('rudelEvent');
+  await client.prefetch?.({types,ids});
+  const [web,own,configs,releases,people]=await Promise.all([webClient.list('rudelEvent'),client.list(APP_EVENT_TYPE),client.list(EXPERIENCE_TYPE),client.list(RELEASE_TYPE),client.list(PERSON_TYPE)]);
   let currentResourcesVersion=null;
-  if(!client.runtimeOnly&&runtime.some(r=>r.sourceResourcesVersion)){
+  if(checkResources){
    const [state,catalog]=await Promise.all([client.getDocument('drafts.'+RESOURCE_STATE_ID),catalogFor(client)]);
    currentResourcesVersion={resourceRevision:state?._rev||'',sourcesVersion:await resourceSourcesVersion(sourceObjects(catalog,people.map(p=>({...p,revision:p._rev||''}))))};
   }
@@ -53,10 +61,12 @@ export async function loadEvent(client,id){
   if(!doc||doc._type!=='rudelEvent'||doc.archived)fail('Veranstaltung nicht gefunden.',404);
   return {...strip(doc),eventId:id,visibility:'public',teamIds:[],source:'website',websitePublished:!!published,revision:''};
  }
- const event=(await eventList(client)).find(e=>e.eventId===id);if(!event)fail('Veranstaltung nicht gefunden.',404);return event;
+ const event=(await eventList(client,id)).find(e=>e.eventId===id);if(!event)fail('Veranstaltung nicht gefunden.',404);return event;
 }
 export async function configurationFor(client,id){
-  const draft=await client.getDocument(`drafts.${experienceId(id)}`),published=await client.getDocument(experienceId(id));
+  const configId=experienceId(id);
+  await client.prefetch?.({types:[PERSON_TYPE],ids:['drafts.'+configId,configId]});
+  const [draft,published]=await Promise.all([client.getDocument('drafts.'+configId),client.getDocument(configId)]);
   const source=draft||published,config=source?withoutDeletedPeople(source,await peopleFor(client,{includeDeleted:true})):null;
   return {experience:config?{...strip(config),program:programFor(config),stations:stationsFor(config),revision:draft?._rev||''}: {...defaultExperience(id),revision:''},draft:!!draft,published:!!published};
 }

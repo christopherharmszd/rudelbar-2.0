@@ -31,9 +31,11 @@ async function setup({websiteDataset}={}) {
     const dataset=parsed.pathname.split('/').at(-1),store=dataset===websiteDataset?websiteDocs:docs;
     if (parsed.pathname.includes("/data/query/")) {
       const query = parsed.searchParams.get("query");
-      const result = query.includes("_type")
-        ? [...store.values()].filter(doc => doc._type === JSON.parse(parsed.searchParams.get("$type")))
-        : store.get(JSON.parse(parsed.searchParams.get("$id"))) || null;
+      const result = parsed.searchParams.has("$types")
+        ? [...store.values()].filter(doc => JSON.parse(parsed.searchParams.get("$types")).includes(doc._type)||JSON.parse(parsed.searchParams.get("$ids")||"[]").includes(doc._id))
+        : query.includes("_type")
+          ? [...store.values()].filter(doc => doc._type === JSON.parse(parsed.searchParams.get("$type")))
+          : store.get(JSON.parse(parsed.searchParams.get("$id"))) || null;
       return Response.json({ result });
     }
     if (parsed.pathname.includes("/data/mutate/")) {

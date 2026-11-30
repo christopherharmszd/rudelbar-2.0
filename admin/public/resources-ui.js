@@ -12,8 +12,17 @@ export function createResourcesUI({state,api,esc,icon,button,field,area,dialog,t
  const options=(rows,value='',empty='Bitte auswählen')=>'<option value="">'+esc(empty)+'</option>'+rows.map(n=>'<option value="'+esc(n.key)+'" '+(n.key===value?'selected':'')+'>'+esc(n.name)+(n.archived?' · pausiert':'')+'</option>').join('');
  const select=(name,title,rows,value='',required=true)=>'<label class="field"><span>'+esc(title)+'</span><select name="'+name+'" '+(required?'required':'')+'>'+options(rows,value,required?'Bitte auswählen':'Allgemein / keine Einschränkung')+'</select></label>';
  const checkbox=(name,value,title,checked=false)=>'<label class="wizard-option"><input type="checkbox" name="'+name+'" value="'+esc(value)+'" '+(checked?'checked':'')+'><span><strong>'+esc(title)+'</strong></span></label>';
- async function load(){state.resources=(await api('/api/abend/resources')).resources;}
- async function save(model){state.resources=(await api('/api/abend/resources','PUT',model)).resources;render();toast('Zentrale Zuordnung gespeichert.');}
+ let loadedAt=0;
+ async function load({reuse=false}={}){
+  if(reuse&&state.resources&&Date.now()-loadedAt<30000)return;
+  state.resources=(await api('/api/abend/resources')).resources;
+  loadedAt=Date.now();
+ }
+ async function save(model){
+  loadedAt=0;
+  state.resources=(await api('/api/abend/resources','PUT',model)).resources;
+  loadedAt=Date.now();render();toast('Zentrale Zuordnung gespeichert.');
+ }
  function csvActions(){return '<a class="btn secondary small" href="/api/abend/resources/csv" download>CSV exportieren</a>'+button('CSV importieren','resource-import','secondary small');}
  function page(tab){
   if(!state.resources)return '<p class="loading">Eure Zuordnungen werden geladen …</p>';
@@ -122,7 +131,7 @@ export function createResourcesUI({state,api,esc,icon,button,field,area,dialog,t
   if(action==='resource-import'){await load();await importCsv();return true;}
   if(action==='resource-archive'){await load();await archive(node.dataset.kind,node.dataset.id);return true;}
   if(action==='resource-preview'){await preview();return true;}
-  await load();
+  await load({reuse:true});
   if(action==='resource-new')edit(node.dataset.kind);
   else if(action==='resource-edit')edit(node.dataset.kind,node.dataset.id);
   else if(action==='resource-link')editRelation();

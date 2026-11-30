@@ -6,6 +6,15 @@ export function createSanity({ projectId, dataset, token, memoizeReads=false, be
   }
   const base = `https://${projectId}.api.sanity.io/${API_VERSION}`;
   const reads = new Map();
+  const encode = value => encodeURIComponent(JSON.stringify(value));
+  const queries = '/data/query/'+dataset+'?perspective=raw&query=';
+  const listPath = type => queries+encodeURIComponent('*[_type == $type]')+'&%24type='+encode(type);
+  const documentPath = id => queries+encodeURIComponent('*[_id == $id][0]')+'&%24id='+encode(id);
+
+  function remember(path, work) {
+    reads.set(path,work);
+    work.catch(() => { if(reads.get(path)===work)reads.delete(path); });
+  }
 
   async function request(path, options = {}) {
     const read=!options.method||options.method==='GET';
@@ -21,8 +30,26 @@ export function createSanity({ projectId, dataset, token, memoizeReads=false, be
     if (!response.ok) throw Object.assign(new Error(response.status === 409 ? "Der Eintrag wurde inzwischen geändert. Bitte neu laden." : data.error?.description || data.message || `Sanity: HTTP ${response.status}`), {status: response.status === 409 ? 409 : 502});
     return data;
     })();
-    if(read&&memoizeReads)reads.set(path,work);
-    try{return structuredClone(await work);}catch(error){if(read)reads.delete(path);throw error;}
+    if(read&&memoizeReads)remember(path,work);
+    return structuredClone(await work);
+  }
+
+  // Prime the normal per-request reads with one provider query. In-flight
+  // reads are shared, and mutations still invalidate the whole request cache.
+  async function prefetch({types=[],ids=[]}={}){
+    if(!memoizeReads)return;
+    const missingTypes=[...new Set(types)].filter(type=>!reads.has(listPath(type)));
+    const missingIds=[...new Set(ids)].filter(id=>!reads.has(documentPath(id)));
+    if(missingTypes.length+missingIds.length<2)return;
+    const query=encodeURIComponent('*[_type in $types || _id in $ids]');
+    const batch=request(queries+query+'&%24types='+encode(missingTypes)+'&%24ids='+encode(missingIds))
+      .then(data=>{
+        if(!Array.isArray(data.result))throw new Error('Die Redaktionsdaten konnten nicht vollständig gelesen werden.');
+        return data.result;
+      });
+    for(const type of missingTypes)remember(listPath(type),batch.then(rows=>({result:rows.filter(row=>row._type===type)})));
+    for(const id of missingIds)remember(documentPath(id),batch.then(rows=>({result:rows.find(row=>row._id===id)||null})));
+    await batch;
   }
 
   async function documents(types){
@@ -34,9 +61,7 @@ export function createSanity({ projectId, dataset, token, memoizeReads=false, be
   }
 
   async function list(type) {
-    const query = encodeURIComponent('*[_type == $type]');
-    const params = encodeURIComponent(JSON.stringify(type));
-    const data = await request(`/data/query/${dataset}?perspective=raw&query=${query}&%24type=${params}`);
+    const data = await request(listPath(type));
     const entries = new Map();
     for (const doc of data.result || []) {
       const draft = doc._id.startsWith("drafts.");
@@ -52,9 +77,7 @@ export function createSanity({ projectId, dataset, token, memoizeReads=false, be
   }
 
   async function getDocument(id) {
-    const query = encodeURIComponent('*[_id == $id][0]');
-    const param = encodeURIComponent(JSON.stringify(id));
-    const data = await request(`/data/query/${dataset}?perspective=raw&query=${query}&%24id=${param}`);
+    const data = await request(documentPath(id));
     return data.result;
   }
 
@@ -153,5 +176,5 @@ export function createSanity({ projectId, dataset, token, memoizeReads=false, be
     return (await request(`/data/query/${dataset}?perspective=raw&query=${query}&%24id=${encodeURIComponent(JSON.stringify(assetId))}&%24url=${encodeURIComponent(JSON.stringify(url))}`)).result||[];
   }
 
-  return { list, getDocument, documents, savePrivate, saveDraft, publish, unpublish, archive, restore, deleteForever, uploadImage,commitPrivate,listImages,imageUsage };
+  return { list, getDocument, documents, prefetch, savePrivate, saveDraft, publish, unpublish, archive, restore, deleteForever, uploadImage,commitPrivate,listImages,imageUsage };
 }
