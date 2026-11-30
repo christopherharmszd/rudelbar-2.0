@@ -1,3 +1,5 @@
+const withheldCollage = "a0bbe8f90631c0de432250bbe0ee722f2c323a04";
+
 export const previewEvents = [{
   _id: "preview-scharnebeck", title: "Premiere in Scharnebeck", date: "2026-10-02", time: "ab 18 Uhr",
   venue: "Rathaus Gemeinde Scharnebeck", address: "Bardowicker Straße 2, 21379 Scharnebeck",
@@ -46,13 +48,22 @@ export async function loadPublishedContent(config, signal, { cdn = true } = {}) 
   url.searchParams.set("query", `{
     "events": *[_type == "rudelEvent" && archived != true],
     "team": *[_type == "rudelTeamMember" && archived != true],
-    "posts": *[_type == "rudelPost" && archived != true]
+    "posts": *[_type == "rudelPost" && archived != true],
+    "faqs": *[_type == "rudelWebsiteFaq" && archived != true] | order(order asc),
+    "press": *[_type == "rudelWebsitePress" && archived != true] | order(order asc, date desc)
   }`);
   if (cdn) url.searchParams.set("cacheMode", "noStale");
   const response = await fetch(url, { signal });
   if (!response.ok) throw Object.assign(new Error(`Sanity HTTP ${response.status}`), { status: response.status });
   const { result } = await response.json();
-  const { events, team, posts } = result || {};
-  if (![events, team, posts].every(Array.isArray)) throw new Error("Sanity returned incomplete public content.");
-  return { events, team, posts, preview: false };
+  const { events, team, posts, faqs = [], press = [] } = result || {};
+  if (![events, team, posts, faqs, press].every(Array.isArray)) throw new Error("Sanity returned incomplete public content.");
+  // Revision 11 omits this specific collage while the image release is open.
+  // Filter both the HTML and the public hydration data using the asset identifier.
+  const publicPosts = posts.map(post => ({
+    ...post,
+    images: (post.images || []).filter(image =>
+      ![image.asset?._ref, image.url].some(value => typeof value === "string" && value.includes(withheldCollage))),
+  }));
+  return { events, team, posts: publicPosts, faqs, press, preview: false };
 }

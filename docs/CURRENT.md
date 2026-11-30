@@ -1,3 +1,9 @@
+# Website Version 11 · zur Veröffentlichung vorbereitet · 30. November 2026
+
+Die freigegebene Gestaltung ist im Website-Build integriert. Beide Builds lesen ihre veröffentlichten Sanity-Inhalte. Die Website enthält die eigene App-Vorstellung, FAQ-Suche, Chris’ Teamprofil und Martins neue Telefonnummer. Der veröffentlichte Wakendorf-Termin aus der Produktionsredaktion erscheint auf der Startseite. Die Entwurfsauswahl und Zustandssimulation bleiben in der archivierten Vorschau.
+
+Backstage unterstützt Termin-Kurztext und Veranstaltungsbild sowie FAQ- und Presse-Pflege. Staging und Produktion wurden gebaut und mit je 16 Website-Tests geprüft. In Backstage bestanden 270 Tests. Im Browser wurden Startseite, Chris’ Teamprofil, FAQ-Suche und die Formularvalidierung geprüft. Der Backstage-Worker wurde für den Release gebaut. Seine Bereitstellung sowie der Wechsel der Produktionswebsite auf diesen Quellstand stehen noch aus.
+
 # Fotos, Postfach und Gäste-Einstieg · 30. November 2026
 
 **Fotos** zeigt die neuesten freigegebenen Beiträge zuerst, standardmäßig vier pro Seite und unabhängig von der Leinwand. Nummerierte Seiten lassen sich antippen, mit den Pfeiltasten wechseln oder horizontal wischen. **Beitrag teilen** fragt die Anzeige am Abend und die optionale externe Verwendung separat und einmal je Abend ab. Unter **Datenschutz & Freigaben** lassen sich beide Entscheidungen ändern. Ein Widerruf der externen Verwendung gilt auch für bisherige Beiträge. Fotos und Text bleiben beim Wechsel der Ansicht im Entwurf. Eigene Beiträge werden im Detail gelöscht. Backstage kann Beiträge vor der Veröffentlichung prüfen. Bei neuen Abenden ist die Prüfung standardmäßig aus. In Wakendorf ist die direkte Veröffentlichung freigegeben.

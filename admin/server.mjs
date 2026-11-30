@@ -1,3 +1,5 @@
+import { isWebsiteDefault, withWebsiteDefaults } from "../shared/website-revision11.mjs";
+import { additionalWebsiteFields, websitePhoto, websiteTypes } from "./lib/website-fields.mjs";
 import http from "node:http";
 import { readFile } from "node:fs/promises";
 import { randomBytes, randomUUID, scryptSync, createHmac, timingSafeEqual } from "node:crypto";
@@ -77,20 +79,22 @@ function fields(type, data) {
   }
   const order = Number(data.order ?? 0);
   if (!Number.isInteger(order) || order < 0 || order > 999) throw Object.assign(new Error("Ungültige Reihenfolge."), { status: 400 });
+  const additional = additionalWebsiteFields(type, data, clean, order);
+  if (additional) return additional;
   if (type === "events") {
     const date = clean(data.date, 10, true);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T12:00:00Z`))) throw Object.assign(new Error("Bitte ein gültiges Datum eingeben."), { status: 400 });
     const mapUrl = clean(data.mapUrl, 1000);
     if (mapUrl && !/^https:\/\//i.test(mapUrl)) throw Object.assign(new Error("Der Routenlink muss mit https:// beginnen."), { status: 400 });
-    return { title: clean(data.title, 120, true), date, time: clean(data.time, 80, true), venue: clean(data.venue, 160, true), address: clean(data.address, 240), description: clean(data.description, 1200, true), mapUrl, order };
+    return { title: clean(data.title, 120, true), date, time: clean(data.time, 80, true), venue: clean(data.venue, 160, true), address: clean(data.address, 240), city: clean(data.city, 120), teaser: clean(data.teaser, 300), description: clean(data.description, 1200, true), mapUrl, order, photoAlt: clean(data.photoAlt, 300), photoNote: clean(data.photoNote, 240), ...websitePhoto(data, clean) };
   }
   const photoAssetId = clean(data.photoAssetId, 200);
   if (photoAssetId && !/^image-[a-zA-Z0-9-]+$/.test(photoAssetId)) throw Object.assign(new Error("Ungültiges Bild."), { status: 400 });
   const photoUrl = clean(data.photoUrl, 1000);
   if (photoUrl && !/^https:\/\/cdn\.sanity\.io\/images\//.test(photoUrl)) throw Object.assign(new Error("Ungültige Bildadresse."), { status: 400 });
-  return { name: clean(data.name, 80, true), role: clean(data.role, 160, true), bio: clean(data.bio, 1200, true), order, ...(photoAssetId ? { photo: { _type: "image", asset: { _type: "reference", _ref: photoAssetId } }, photoUrl } : {}) };
+  return { name: clean(data.name, 80, true), role: clean(data.role, 160, true), bio: clean(data.bio, 1200, true), order, hidden: data.hidden === "on" || data.hidden === true, ...(photoAssetId ? { photo: { _type: "image", asset: { _type: "reference", _ref: photoAssetId } }, photoUrl } : {}) };
 }
-function typeFromPath(value) { return { events: "rudelEvent", team: "rudelTeamMember", posts: "rudelPost" }[value] || null; }
+function typeFromPath(value) { return websiteTypes[value] || null; }
 function safeId(id) { return /^[a-z0-9-]{1,100}$/i.test(id); }
 
 async function handle(req, res) {
@@ -127,9 +131,10 @@ async function handle(req, res) {
     if (!configured && req.method === "GET" && path === "/api/team") return reply(res, 200, { items: team, preview: true });
     if (!configured && req.method === "GET" && path === "/api/posts") return reply(res, 200, { items: [], preview: true });
     if (!configured) return reply(res, 503, { error: "Nur Vorschau: Sanity und Anmeldung sind noch nicht eingerichtet." });
-    if (req.method === "GET" && ["/api/events", "/api/team", "/api/posts"].includes(path)) {
+    if (req.method === "GET" && Object.hasOwn(websiteTypes, path.slice(5)) && path.startsWith("/api/")) {
       if (!session(req)) return reply(res, 401, { error: "Bitte anmelden." });
-      return reply(res, 200, { items: await sanity.list(typeFromPath(path.split("/")[2])) });
+      const group = path.slice(5);
+      return reply(res, 200, { items: withWebsiteDefaults(group, await sanity.list(websiteTypes[group])) });
     }
     if (req.method === "POST" && path === "/api/upload") {
       if (!authorized(req, res)) return;
@@ -139,7 +144,7 @@ async function handle(req, res) {
       const file = await body(req, 8_000_000);
       return reply(res, 200, await sanity.uploadImage(file, mime, filename));
     }
-    const match = path.match(/^\/api\/(events|team|posts)(?:\/([a-z0-9-]+))?(?:\/(publish|unpublish|archive|restore|delete))?$/i);
+    const match = path.match(/^\/api\/(events|team|posts|faqs|press)(?:\/([a-z0-9-]+))?(?:\/(publish|unpublish|archive|restore|delete))?$/i);
     if (match) {
       const [, group, id, action] = match;
       const type = typeFromPath(group);
@@ -154,12 +159,13 @@ async function handle(req, res) {
       if (req.method === "PUT" && id && !action) {
         if (!authorized(req, res)) return;
         const data = JSON.parse((await body(req)).toString());
-        await sanity.saveDraft(type, id, fields(group, data), true);
+        await sanity.saveDraft(type, id, fields(group, data), !isWebsiteDefault(group, id));
         return reply(res, 200, { id });
       }
       if (req.method === "POST" && id && action) {
         if (!authorized(req, res, "publisher")) return;
-        if (["archive", "restore", "delete"].includes(action) && group === "team") return reply(res, 404, { error: "Nicht gefunden." });
+        if (["archive", "restore", "delete"].includes(action) && (group === "team" || isWebsiteDefault(group, id))) return reply(res, 404, { error: "Nicht gefunden." });
+        if (action === "unpublish" && isWebsiteDefault(group, id)) return reply(res, 409, { error: "Bitte die Sichtbarkeit im Entwurf ausschalten und veröffentlichen." });
         if (action === "publish") await sanity.publish(id);
         else if (action === "unpublish") await sanity.unpublish(id);
         else if (action === "archive") await sanity.archive(id, type);

@@ -1,7 +1,7 @@
 export const SITE_NAME = "Rudel Bar";
 export const INSTAGRAM = "https://www.instagram.com/rudelbar/";
 export const CONTACT_EMAIL = "info@rudelbar.de";
-export const CONTACT_PHONE = "+49 152 59574522";
+export const CONTACT_PHONE = "+49 151 29558685";
 export const SITE_URL = import.meta.env?.VITE_SITE_URL || "https://rudelbar.de/";
 export const BASE_PATH = new URL(SITE_URL).pathname.replace(/\/?$/, "/");
 
@@ -25,7 +25,7 @@ export function routeFor(pathname) {
   if (!path.startsWith(BASE_PATH)) return { page: "404" };
   const relative = path.slice(BASE_PATH.length).replace(/^\/+|\/+$/g, "");
   if (!relative || relative === "index.html") return { page: "start" };
-  if (["termine", "das-rudel", "aktuelles", "dein-event", "kontakt", "datenschutz", "impressum"].includes(relative)) return { page: relative };
+  if (["termine", "das-rudel", "aktuelles", "dein-event", "kontakt", "fragen", "app", "datenschutz", "impressum"].includes(relative)) return { page: relative };
   if (["datenschutz.html", "impressum.html"].includes(relative)) return { page: relative.replace(".html", "") };
   if (relative.startsWith("aktuelles/")) return { page: "beitrag", key: relative.slice(10) };
   if (relative.startsWith("termine/")) return { page: "termin", key: relative.slice(8) };
@@ -43,5 +43,5 @@ export function legacyPath(hash, content) {
   }
   const aliases = { "ueber-uns": "das-rudel", planen: "dein-event" };
   const path = aliases[old] || old;
-  return ["", "termine", "das-rudel", "aktuelles", "dein-event", "kontakt"].includes(path) ? sitePath(path ? `${path}/` : "") : null;
+  return ["", "termine", "das-rudel", "aktuelles", "dein-event", "kontakt", "fragen", "app"].includes(path) ? sitePath(path ? `${path}/` : "") : null;
 }

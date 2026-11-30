@@ -2,12 +2,14 @@ import { SITE_NAME, SITE_URL, CONTACT_EMAIL, CONTACT_PHONE, INSTAGRAM, sitePath,
 import { imageUrl, isSanityImage } from "./images.js";
 
 const pages = {
-  start: ["Rudel Bar – die mobile Kneipe für gemeinsame Abende", "Die mobile Kneipe, die Menschen zusammenbringt: Entdecke Rudel Abende, lerne das Team kennen oder plane einen Abend für deinen Ort."],
+  start: ["Rudelbar – der mobile Dorftreffpunkt", "Die mobile Kneipe, die Menschen zusammenbringt: Entdecke Rudel Abende, lerne das Team kennen oder plane einen Abend für deinen Ort."],
   termine: ["Termine und Rudel Abende | Rudel Bar", "Wo trifft sich das Rudel als Nächstes? Hier findest du veröffentlichte Rudel Abende mit Datum, Veranstaltungsort und Routenlink."],
   "das-rudel": ["Das Rudel – die Menschen hinter der mobilen Kneipe", "Lerne das Rudelbar-Team kennen: die Menschen, die gemeinsam anpacken und mobile Dorfabende möglich machen."],
   aktuelles: ["Aktuelles aus dem Rudel | Rudel Bar", "Geschichten, Einblicke und Bilder von Rudel Abenden. Entdecke, was rund um die mobile Rudelbar passiert."],
   "dein-event": ["Rudelbar für dein Event – gemeinsam einen Abend planen", "Du möchtest einen Rudel Abend für deinen Ort, Verein oder Anlass planen? Erfahre, wie eine Anfrage abläuft, und sprich mit dem Rudelbar-Team."],
   kontakt: ["Kontakt zur Rudelbar – Anfrage, E-Mail und Telefon", "Schreib dem Rudelbar-Team eine Nachricht, sende eine Eventanfrage oder nimm direkt per E-Mail und Telefon Kontakt auf."],
+  fragen: ["Fragen und Kontakt | Rudelbar", "Antworten rund um die Rudelbar, den Rudelabend und euren eigenen Ort. Hier könnt ihr uns auch schreiben."],
+  app: ["Die Rudelbar-App | Rudelbar", "Mitspieler finden und Musik wünschen. Die Rudelbar-App gehört zum Rudelabend vor Ort."],
   datenschutz: ["Datenschutz und Cookies | Rudel Bar", "Informationen zu Website-Hosting, Kontaktformularen, Cookies und deinen Datenschutzrechten bei der Rudel Bar."],
   impressum: ["Impressum | Rudel Bar", "Anbieter und Kontaktinformationen der Rudel Bar: Martin Küster, Kielort 16c, 22850 Norderstedt."],
   "404": ["Seite nicht gefunden | Rudel Bar", "Diese Seite ist nicht verfügbar. Hier geht es zu Startseite, Rudel Abenden und Kontakt."],
@@ -53,9 +55,16 @@ export function pageMetadata(route, content, pathname) {
     if (!event) missing = true;
     else {
       title = `${event.title} – ${event.date} | ${SITE_NAME}`;
-      description = event.description;
+      description = event.teaser || event.description;
+      if (isSanityImage(event.photoUrl)) {
+        const social = new URL(imageUrl(event.photoUrl, 1200));
+        social.searchParams.delete("auto");
+        social.searchParams.set("fm", "jpg");
+        image = social.href;
+      }
       canonical = full(eventPath(event));
       schema.push({ "@type": "Event", name: event.title, description: event.description, startDate: startDate(event), url: canonical,
+        ...(isSanityImage(event.photoUrl) ? { image } : {}),
         eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode", eventStatus: "https://schema.org/EventScheduled",
         location: { "@type": "Place", name: event.venue, ...(event.address ? { address: event.address } : {}) },
         organizer: { "@id": `${SITE_URL}#organisation` } });

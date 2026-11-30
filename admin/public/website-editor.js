@@ -2,7 +2,9 @@ import {chooseImage,uploadImage} from './image-picker.js?v=1';
 export function createWebsiteEditor({root,integrated=false,user=null,section="events",onUnauthorized=()=>{},onSaved=()=>{},onDialogChange=()=>{},onDiscard=async()=>true}){
 let alive=true,dirty=false,pendingWrites=0,closing=false;const abort=new AbortController();
 const state = { configured: false, user: null, section, view: "active", items: [], selected: null, message: "", error: false, busy: false };
-const labels = { events: { title: "Termine", description: "Rudel Abende anlegen, vorbereiten und veröffentlichen.", singular: "Termin" }, team: { title: "Das Rudel", description: "Menschen, Fotos und Beschreibungstexte pflegen.", singular: "Teammitglied" }, posts: { title: "Aktuelles", description: "Geschichten und Bilder aus dem Rudel veröffentlichen. Der Bereich erscheint erst mit dem ersten veröffentlichten Beitrag auf der Website.", singular: "Beitrag" } };
+const labels = { faqs: { title: "Fragen und Antworten", description: "Fragen für die Website nach Bereichen sortieren und veröffentlichen.", singular: "Frage" },
+  press: { title: "Presse", description: "Externe Berichte und Medienverweise pflegen und veröffentlichen.", singular: "Pressebeitrag" },
+  events: { title: "Termine", description: "Rudel Abende anlegen, vorbereiten und veröffentlichen.", singular: "Termin" }, team: { title: "Das Rudel", description: "Menschen, Fotos und Beschreibungstexte pflegen.", singular: "Teammitglied" }, posts: { title: "Aktuelles", description: "Geschichten und Bilder aus dem Rudel veröffentlichen. Der Bereich erscheint erst mit dem ersten veröffentlichten Beitrag auf der Website.", singular: "Beitrag" } };
 const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 const safeImg = url => /^(\/seed-assets\/|https:\/\/cdn\.sanity\.io\/images\/)/.test(url || "") ? url : "";
 let lastDialogTrigger = null;
@@ -68,8 +70,8 @@ function status(item) {
   return item.published ? "Veröffentlicht" : "Nicht sichtbar";
 }
 function pill(item) { const label = status(item); return `<span class="pill ${item?.archived ? "archived" : item?.draft ? "draft" : !item?.published ? "offline" : ""}">${label}</span>`; }
-function itemTitle(item) { return state.section === "team" ? item.name : item.title; }
-function itemMeta(item) { return state.section === "team" ? item.role || "Ohne Rolle" : item.date || "Ohne Datum"; }
+function itemTitle(item) { return state.section === "team" ? item.name : state.section === "faqs" ? item.question : item.title; }
+function itemMeta(item) { return state.section === "team" ? item.role || "Ohne Rolle" : state.section === "faqs" ? (item.section === "orte" ? "Für euren Ort" : "Zum Rudelabend") : item.date || "Ohne Datum"; }
 
 function postImageRow(image) {
   if (!safeImg(image.url)) return "";
@@ -115,7 +117,7 @@ function renderArchiveDetails(item) {
 
 function renderPostForm(item) {
   const disabled = !state.configured ? "disabled" : "";
-  const actions = item ? `${item.draft ? `<button class="secondary" type="button" data-action="publish" ${state.user?.role === "publisher" ? "" : "disabled"}>Veröffentlichen</button>` : ""}${item.published ? `<button class="danger" type="button" data-action="unpublish" ${state.user?.role === "publisher" ? "" : "disabled"}>Von Website nehmen</button>` : ""}<button class="secondary" type="button" data-action="archive" ${state.user?.role === "publisher" ? "" : "disabled"}>Archivieren</button>` : "";
+  const actions = item ? `${item.draft ? `<button class="secondary" type="button" data-action="publish" ${state.user?.role === "publisher" ? "" : "disabled"}>Veröffentlichen</button>` : ""}${item.published && !item.websiteDefault ? `<button class="danger" type="button" data-action="unpublish" ${state.user?.role === "publisher" ? "" : "disabled"}>Von Website nehmen</button>` : ""}<button class="secondary" type="button" data-action="archive" ${state.user?.role === "publisher" ? "" : "disabled"}>Archivieren</button>` : "";
   const today = new Date();
   const localDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
   return `<div class="edit-head"><div><h2 id="dialog-heading">${esc(item?.title || "Beitrag hinzufügen")}</h2><p>${item ? status(item) : "Noch nicht gespeichert"}</p></div>${pill(item)}</div>
@@ -165,7 +167,7 @@ function render() {
           <div class="stats"><div class="stat"><strong>${activeItems.length}</strong><span>Aktive Einträge</span></div><div class="stat"><strong>${live}</strong><span>Veröffentlicht</span></div><div class="stat"><strong>${hasArchive ? archivedItems.length : drafts}</strong><span>${hasArchive ? "Archiviert" : "Entwürfe / Änderungen"}</span></div></div>
           ${hasArchive ? `<div class="entry-tabs" role="group" aria-label="Einträge anzeigen"><button type="button" data-view="active" aria-pressed="${state.view === "active"}" class="${state.view === "active" ? "active" : ""}">Aktiv <span>${activeItems.length}</span></button><button type="button" data-view="archived" aria-pressed="${state.view === "archived"}" class="${state.view === "archived" ? "active" : ""}">Archiviert <span>${archivedItems.length}</span></button></div>` : ""}
           <div class="layout entries-layout">
-            <section class="panel" aria-label="Einträge"><div class="panel-head"><h2>${hasArchive && state.view === "archived" ? "Archivierte " + (isEvent ? "Termine" : "Beiträge") : isEvent ? "Aktive Termine" : state.section === "team" ? "Alle Teammitglieder" : "Aktive Beiträge"}</h2><small>${visibleItems.length} ${visibleItems.length === 1 ? "Eintrag" : "Einträge"}</small></div><div class="list">${list}</div></section>
+            <section class="panel" aria-label="Einträge"><div class="panel-head"><h2>${hasArchive && state.view === "archived" ? "Archivierte " + (isEvent ? "Termine" : "Beiträge") : isEvent ? "Aktive Termine" : state.section === "team" ? "Alle Teammitglieder" : state.section === "faqs" ? "Aktive Fragen" : "Aktive Beiträge"}</h2><small>${visibleItems.length} ${visibleItems.length === 1 ? "Eintrag" : "Einträge"}</small></div><div class="list">${list}</div></section>
           </div>`;
   root.innerHTML = integrated?`<div class="website-content">${content}</div>${dialog}`:`
     <div class="shell">
@@ -174,6 +176,7 @@ function render() {
         <div><p class="side-label">Inhalte</p><nav class="nav" aria-label="Redaktionsbereiche">
           ${state.user?.role!=="writer"?`<button type="button" data-section="events" class="${isEvent ? "active" : ""}">Termine <span>↗</span></button>`:""}
           ${state.user?.role!=="writer"?`<button type="button" data-section="team" class="${state.section === "team" ? "active" : ""}">Das Rudel <span>↗</span></button>`:""}
+          ${state.user?.role!=="writer" ? ["faqs", "press"].map(key => `<button type="button" data-section="${key}" class="${state.section === key ? "active" : ""}">${labels[key].title} <span>↗</span></button>`).join("") : ""}
           <button type="button" data-section="posts" class="${state.section === "posts" ? "active" : ""}">Aktuelles <span>↗</span></button>
           <a href="/abendplan.html" class="abend-nav-link">Abendplanung <span>↗</span></a>
         </nav></div>
@@ -204,10 +207,43 @@ async function closeDialog() {
   if (lastDialogTrigger) root.querySelector(lastDialogTrigger)?.focus();
 }
 
+
+function hiddenField(item) {
+  return `<label class="field"><span><input type="checkbox" name="hidden"${item?.hidden ? " checked" : ""}> Auf der Website ausblenden</span></label>`;
+}
+
+function renderWebsiteFieldForm(item) {
+  const faq = state.section === "faqs";
+  const disabled = !state.configured ? "disabled" : "";
+  const canPublish = state.user?.role === "publisher" ? "" : "disabled";
+  const input = (name, title, max, type = "text") =>
+    `<label class="field">${title}<input name="${name}" type="${type}" value="${esc(item?.[name])}" maxlength="${max}" required></label>`;
+  const textarea = (name, title, max) =>
+    `<label class="field">${title}<textarea name="${name}" maxlength="${max}" required>${esc(item?.[name])}</textarea></label>`;
+  const fields = faq ? `
+    ${input("question", "Frage", 240)}
+    ${textarea("answer", "Antwort", 4000)}
+    <label class="field">Bereich<select name="section"><option value="abend">Zum Rudelabend</option><option value="orte"${item?.section === "orte" ? " selected" : ""}>Für euren Ort</option></select></label>` : `
+    ${input("title", "Überschrift", 220)}${input("publisher", "Medium", 120)}
+    ${input("date", "Datum", 10, "date")}${input("url", "Link zum Bericht", 1000, "url")}
+    ${input("link", "Text des Links", 120)}${textarea("text", "Kurzbeschreibung", 1200)}`;
+  return `<div class="edit-head"><h2 id="dialog-heading">${esc(item ? itemTitle(item) : labels[state.section].singular + " hinzufügen")}</h2>${pill(item)}</div>
+    <form id="edit-form"><div class="form-body">${fields}
+      <label class="field">Reihenfolge<input type="number" name="order" min="0" max="999" value="${esc(item?.order ?? 0)}" required></label>
+      ${hiddenField(item)}
+    </div><div class="form-footer"><div class="actions">
+      <button class="primary" type="submit" ${disabled}>Entwurf speichern</button>
+      ${item?.draft ? `<button type="button" class="secondary" data-action="publish" ${canPublish}>Veröffentlichen</button>` : ""}
+      ${item?.published && !item.websiteDefault ? `<button type="button" class="danger" data-action="unpublish" ${canPublish}>Von Website nehmen</button>` : ""}
+      ${item && !item.websiteDefault ? `<button type="button" class="secondary" data-action="archive" ${canPublish}>Archivieren</button>` : ""}
+    </div>${item ? actionConfirmation() : ""}</div></form>`;
+}
+
 function renderForm(item) {
   if (!item && state.selected !== "new") return `<div class="empty">Wähle einen Eintrag oder lege einen neuen an.</div>`;
   if (item?.archived && state.section !== "team") return renderArchiveDetails(item);
   if (state.section === "posts") return renderPostForm(item);
+  if (["faqs", "press"].includes(state.section)) return renderWebsiteFieldForm(item);
   const isEvent = state.section === "events";
   const formTitle = item ? itemTitle(item) : `${labels[state.section].singular} hinzufügen`;
   const disabled = !state.configured ? "disabled" : "";
@@ -219,14 +255,19 @@ function renderForm(item) {
     ${field("date", "Datum", item?.date, { type: "date", required: true, max: 10 })}
     ${field("time", "Uhrzeit", item?.time, { required: true, max: 80 })}
     ${field("venue", "Ort / Treffpunkt", item?.venue, { required: true, max: 160 })}
+    ${field("city", "Ort (optional)", item?.city)}
     ${field("address", "Adresse", item?.address)}
     ${orderField}` : `
     ${field("name", "Name", item?.name, { required: true, span: true, max: 80 })}
     ${field("role", "Rolle im Rudel", item?.role, { required: true, span: true, max: 160 })}
     ${orderField}`;
-  const photoFields = `<div class="photo-control">${safeImg(item?.photoUrl) ? `<img id="photo-preview" src="${esc(item.photoUrl)}" alt="Teamfoto" />` : '<span class="photo-placeholder" id="photo-placeholder">♙</span>'}<div><strong>Teamfoto</strong><p>Foto hochladen oder vorhandenes Bild auswählen</p><button type="button" class="secondary" id="team-image-library" ${disabled}>Bild auswählen / Foto aufnehmen</button><input id="photo-upload" type="file" accept="image/jpeg,image/png,image/webp" ${disabled} /></div></div><input type="hidden" name="photoAssetId" value="${esc(item?.photo?.asset?._ref || item?.photoAssetId || "")}" /><input type="hidden" name="photoUrl" value="${esc(item?.photoUrl || "")}" />`;
+  const photoFields = `<div class="photo-control">${safeImg(item?.photoUrl) ? `<img id="photo-preview" src="${esc(item.photoUrl)}" alt="${isEvent ? "Veranstaltungsbild" : "Teamfoto"}" />` : '<span class="photo-placeholder" id="photo-placeholder">♙</span>'}<div><strong>${isEvent ? "Veranstaltungsbild" : "Teamfoto"}</strong><p>Foto hochladen oder vorhandenes Bild auswählen</p><button type="button" class="secondary" id="team-image-library" ${disabled}>Bild auswählen / Foto aufnehmen</button><input id="photo-upload" type="file" accept="image/jpeg,image/png,image/webp" ${disabled} /></div></div><input type="hidden" name="photoAssetId" value="${esc(item?.photo?.asset?._ref || item?.photoAssetId || "")}" /><input type="hidden" name="photoUrl" value="${esc(item?.photoUrl || "")}" />`;
   const detailFields = isEvent ? `
-    ${field("description", "Beschreibung", item?.description, { multiline: true, required: true })}
+    ${field("teaser", "Kurztext für Startseite und Terminübersicht", item?.teaser, { multiline: true, max: 300, hint: "Optional. Ohne Kurztext wird der erste Absatz der Beschreibung angezeigt." })}
+    ${field("description", "Ausführliche Beschreibung", item?.description, { multiline: true, required: true })}
+    ${photoFields}
+    ${field("photoAlt", "Bildbeschreibung für Screenreader", item?.photoAlt, { max: 300 })}
+    ${field("photoNote", "Bildhinweis / Bildunterschrift", item?.photoNote, { max: 240 })}
     <div class="field map-field">
       <label for="f-mapUrl">Google Maps-Link</label>
       <input id="f-mapUrl" name="mapUrl" type="url" value="${esc(item?.mapUrl)}" maxlength="1000" placeholder="https://maps.app.goo.gl/…" />
@@ -237,8 +278,9 @@ function renderForm(item) {
       <small>Der Suchlink entsteht automatisch aus Ort und Adresse. Du kannst ihn durch einen kopierten Google-Maps-Link ersetzen. Prüfe die Karte vor dem Veröffentlichen.</small>
     </div>` : `
     ${field("bio", "Beschreibung", item?.bio, { multiline: true, required: true })}
-    ${photoFields}`;
-  const publicationActions = item ? `${item.draft ? `<button class="secondary" type="button" data-action="publish" ${state.user?.role === "publisher" ? "" : "disabled"}>Veröffentlichen</button>` : ""}${item.published ? `<button class="danger" type="button" data-action="unpublish" ${state.user?.role === "publisher" ? "" : "disabled"}>Von Website nehmen</button>` : ""}${isEvent ? `<button class="secondary" type="button" data-action="archive" ${state.user?.role === "publisher" ? "" : "disabled"}>Archivieren</button>` : ""}` : "";
+    ${photoFields}
+    ${item?.websiteDefault ? hiddenField(item) : ""}`;
+  const publicationActions = item ? `${item.draft ? `<button class="secondary" type="button" data-action="publish" ${state.user?.role === "publisher" ? "" : "disabled"}>Veröffentlichen</button>` : ""}${item.published && !item.websiteDefault ? `<button class="danger" type="button" data-action="unpublish" ${state.user?.role === "publisher" ? "" : "disabled"}>Von Website nehmen</button>` : ""}${isEvent ? `<button class="secondary" type="button" data-action="archive" ${state.user?.role === "publisher" ? "" : "disabled"}>Archivieren</button>` : ""}` : "";
   return `<div class="edit-head"><div><h2 id="dialog-heading">${esc(formTitle)}</h2><p>${item ? status(item) : "Noch nicht gespeichert"}</p></div>${pill(item)}</div>
     <form id="edit-form"><div class="form-body"><div class="form-columns"><div class="form-main">${mainFields}</div><div class="form-aside">${detailFields}</div></div></div>
     <div class="form-footer"><div class="actions"><button class="primary" type="submit" ${disabled}>${item ? "Entwurf speichern" : "Entwurf anlegen"}</button>${publicationActions}</div>${item ? actionConfirmation() : ""}${state.configured && state.user?.role === "writer" ? '<p class="hint">Die Veröffentlichung übernimmt eine Person mit Veröffentlichungsrecht.</p>' : ""}</div></form>`;

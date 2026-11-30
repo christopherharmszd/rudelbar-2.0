@@ -448,3 +448,38 @@ test('a renewed same-account session identifies stale CSRF before creating a tem
  const created=await worker.fetch(request('/api/abend/templates',{method:'POST',cookie:current.cookie,csrf:current.csrf,body:{name:'Isolierte Vorlage'}}),s.env);assert.equal(created.status,201);assert.equal(count(),1);
  }finally{s.restore();}
 });
+
+test('website FAQs, press and event teasers follow production draft and publish rules', async () => {
+  const state = await setup({ websiteDataset: "production" });
+  try {
+    const { cookie, csrf } = await login(state.env);
+    const read = path => worker.fetch(request(path, { cookie }), state.env).then(response => response.json());
+    const write = (path, body, method = "POST") => worker.fetch(request(path, { cookie, csrf, body, method }), state.env);
+    const starter = (await read("/api/faqs")).items[0];
+    assert.equal(starter.websiteDefault, true);
+    assert.equal((await write(`/api/faqs/${starter._id}`, { ...starter, answer: "Bearbeitete Antwort", hidden: "on" }, "PUT")).status, 200);
+    assert.equal(state.websiteDocs.get(`drafts.${starter._id}`).answer, "Bearbeitete Antwort");
+    assert.equal(state.websiteDocs.get(starter._id), undefined);
+    assert.equal((await write(`/api/faqs/${starter._id}/publish`, {})).status, 200);
+    assert.equal(state.websiteDocs.get(starter._id).hidden, true);
+    assert.equal(state.docs.get(starter._id), undefined);
+    assert.equal((await read("/api/faqs")).items.some(item => item._id !== starter._id), true);
+
+    const media = { title: "Bericht", publisher: "Medium", date: "2026-11-30", url: "https://example.com/bericht", text: "Details", link: "Bericht lesen" };
+    const created = await write("/api/press", media);
+    assert.equal(created.status, 201);
+    const { id } = await created.json();
+    assert.equal(state.websiteDocs.get(`drafts.${id}`)._type, "rudelWebsitePress");
+    assert.equal((await write(`/api/press/${id}/publish`, {})).status, 200);
+
+    const event = { _id: "event-for-website", _type: "rudelEvent", title: "Ein Rudelabend", venue: "Hof", time: "18:00", date: "2026-12-05", description: "Langer Text" };
+    state.websiteDocs.set(event._id, event);
+    assert.equal((await write(`/api/events/${event._id}`, { ...event, teaser: "Kurzer Text" }, "PUT")).status, 200);
+    assert.equal(state.websiteDocs.get(event._id).teaser, undefined);
+    assert.equal((await write(`/api/events/${event._id}/publish`, {})).status, 200);
+    assert.equal(state.websiteDocs.get(event._id).teaser, "Kurzer Text");
+    assert.equal((await write(`/api/events/${event._id}`, { ...event, teaser: "" }, "PUT")).status, 200);
+    assert.equal((await write(`/api/events/${event._id}/publish`, {})).status, 200);
+    assert.equal(state.websiteDocs.get(event._id).teaser, "");
+  } finally { state.restore(); }
+});

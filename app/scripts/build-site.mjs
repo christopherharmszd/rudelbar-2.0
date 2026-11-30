@@ -30,13 +30,13 @@ async function published() {
   }
 }
 const content = await published();
-const { events, team, posts } = content;
+const { events, team, posts, faqs = [], press = [] } = content;
 const escape = value => String(value || "").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 const json = value => JSON.stringify(value).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
 const slug = value => String(value || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/ß/g, "ss").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 90);
 const itemSlug = item => /^[a-z0-9-]{1,220}$/.test(item.slug || "") ? item.slug : `${slug(item.title) || "rudelabend"}-${item._id}`;
 const pathFor = path => new URL(path, siteUrl).pathname;
-const pages = ["", "termine/", "das-rudel/", "dein-event/", "kontakt/", "datenschutz/", "impressum/", ...(posts.length ? ["aktuelles/"] : []), ...posts.map(item => `aktuelles/${itemSlug(item)}/`), ...events.map(item => `termine/${itemSlug(item)}/`)];
+const pages = ["", "termine/", "das-rudel/", "dein-event/", "kontakt/", "fragen/", "app/", "datenschutz/", "impressum/", "aktuelles/", ...posts.map(item => `aktuelles/${itemSlug(item)}/`), ...events.map(item => `termine/${itemSlug(item)}/`)];
 
 // All social-card layout is deterministic, using the unchanged supplied logo.
 const assets = resolve(out, "assets");
@@ -67,6 +67,6 @@ const sitemap = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://w
 await writeFile(resolve(out, "sitemap.xml"), sitemap);
 await writeFile(resolve(out, "robots.txt"), `User-agent: *\nAllow: /\n\nSitemap: ${new URL("sitemap.xml", siteUrl).href}\n`);
 await writeFile(resolve(out, ".nojekyll"), "");
-await writeFile(resolve(out, "site-manifest.json"), json({ source: process.env.RUDELBAR_SOURCE_SHA || "local", dataset: environment.VITE_SANITY_DATASET, pages, revisions: [...events, ...team, ...posts].map(({ _id, _rev }) => ({ id: _id, revision: _rev })) }));
+await writeFile(resolve(out, "site-manifest.json"), json({ source: process.env.RUDELBAR_SOURCE_SHA || "local", dataset: environment.VITE_SANITY_DATASET, pages, revisions: [...events, ...team, ...posts, ...faqs, ...press].map(({ _id, _rev }) => ({ id: _id, revision: _rev })) }));
 if (production) await writeFile(resolve(out, "CNAME"), "rudelbar.de\n");
 console.log(`Built ${pages.length} public pages from ${environment.VITE_SANITY_DATASET}; ${production ? "indexable production" : "noindex staging"}.`);

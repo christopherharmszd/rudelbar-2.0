@@ -13,7 +13,7 @@ const fixture = { _id: 'example-id', slug: 'ein-fester-link-example-id', title: 
 
 test('public routes contain readable HTML, unique metadata and the correct indexing policy', async () => {
   const titles = new Set();
-  for (const route of ['', 'termine/', 'das-rudel/', 'dein-event/', 'kontakt/', 'datenschutz/', 'impressum/']) {
+  for (const route of ['', 'termine/', 'das-rudel/', 'dein-event/', 'kontakt/', 'fragen/', 'app/', 'datenschutz/', 'impressum/']) {
     const html = await readFile(out(`${route}index.html`), 'utf8');
     assert.equal((html.match(/<h1(?:\s|>)/g) || []).length, 1, route);
     assert.ok(html.includes('Direkt zum Inhalt'));
@@ -42,7 +42,7 @@ test('published articles are rendered and empty news stays absent', async () => 
   const manifest = JSON.parse(await readFile(out('site-manifest.json'), 'utf8'));
   const index = await readFile(out('index.html'), 'utf8');
   const stories = manifest.pages.filter(path => path.startsWith('aktuelles/') && path !== 'aktuelles/');
-  assert.equal(index.includes('>Aktuelles</a>'), stories.length > 0);
+  assert.ok(index.includes('>Rudelgeschichten</a>'));
   for (const path of stories) {
     const html = await readFile(out(`${path}index.html`), 'utf8');
     assert.match(html, /"@type":"Article"/);
@@ -104,7 +104,7 @@ test('event detail keeps editorial paragraphs, one heading and one set of facts'
   assert.equal((html.match(/<h1(?:\s|>)/g) || []).length, 1);
   assert.match(html, /<h1>Gemeinsam im Dorf<\/h1>/);
   assert.doesNotMatch(html, /<h2>Gemeinsam im Dorf/);
-  assert.match(html, /<div class="event-description"><p>Erster Absatz\.\nEine neue Zeile\.<\/p><p>Zweiter Absatz\.<\/p>/);
+  assert.match(html, /<div class="prose event-description"><p>Erster Absatz\.<br>Eine neue Zeile\.<\/p><p>Zweiter Absatz\.<\/p>/);
   assert.equal((html.match(/<time /g) || []).length, 1);
   assert.match(html, /Route öffnen/);
   const home = render(new URL('', origin).pathname, content).html;
@@ -114,4 +114,20 @@ test('event detail keeps editorial paragraphs, one heading and one set of facts'
   const withTeaser = render(new URL('', origin).pathname, { ...content, events: [{ ...event, teaser: 'Ein eigener Vorschautext.' }] }).html;
   assert.ok(withTeaser.includes('Ein eigener Vorschautext.'));
   assert.ok(!withTeaser.includes('Erster Absatz.'));
+});
+
+test('release pages keep approved navigation, team and contact, and omit review controls', async () => {
+  const [home, team, questions, app, imprint, privacy] = await Promise.all(
+    ['', 'das-rudel/', 'fragen/', 'app/', 'impressum/', 'datenschutz/'].map(path => readFile(out(path + 'index.html'), 'utf8')),
+  );
+  assert.match(home, /Kleine Orte\.<br>Große Begegnungen/);
+  assert.match(home, /Die Rudelbar-App entdecken/);
+  assert.match(team, /<h2>Chris<\/h2>/);
+  assert.match(team, /assets\/team-chris-[\w-]+\.jpg/);
+  assert.match(questions, /Fragen durchsuchen/);
+  assert.match(app, /Findet eure nächste Runde/);
+  for (const html of [home, questions, imprint, privacy]) assert.ok(html.includes('tel:+4915129558685'));
+  for (const html of [home, team, questions, app, imprint, privacy]) {
+    assert.doesNotMatch(html, /Entwurf & Zustände|Versionen vergleichen|Vorschau.*keine Nachricht|a0bbe8f90631c0de432250bbe0ee722f2c323a04/);
+  }
 });

@@ -1,3 +1,5 @@
+import { isWebsiteDefault, withWebsiteDefaults } from "../shared/website-revision11.mjs";
+import { additionalWebsiteFields, websitePhoto, websiteTypes } from "./lib/website-fields.mjs";
 import {encounterApi} from './lib/encounter-api.mjs';
 import {raffleApi} from './lib/raffle-api.mjs';
 import {wallApi} from './lib/wall-api.mjs';
@@ -128,18 +130,20 @@ function fields(type, data) {
   }
   const order = Number(data.order ?? 0);
   if (!Number.isInteger(order) || order < 0 || order > 999) throw Object.assign(new Error("Ungültige Reihenfolge."), { status: 400 });
+  const additional = additionalWebsiteFields(type, data, clean, order);
+  if (additional) return additional;
   if (type === "events") {
     const date = clean(data.date, 10, true);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T12:00:00Z`))) throw Object.assign(new Error("Bitte ein gültiges Datum eingeben."), { status: 400 });
     const mapUrl = clean(data.mapUrl, 1000);
     if (mapUrl && !/^https:\/\//i.test(mapUrl)) throw Object.assign(new Error("Der Routenlink muss mit https:// beginnen."), { status: 400 });
-    return { title: clean(data.title, 120, true), date, time: clean(data.time, 80, true), venue: clean(data.venue, 160, true), address: clean(data.address, 240), description: clean(data.description, 1200, true), mapUrl, order };
+    return { title: clean(data.title, 120, true), date, time: clean(data.time, 80, true), venue: clean(data.venue, 160, true), address: clean(data.address, 240), city: clean(data.city, 120), teaser: clean(data.teaser, 300), description: clean(data.description, 1200, true), mapUrl, order, photoAlt: clean(data.photoAlt, 300), photoNote: clean(data.photoNote, 240), ...websitePhoto(data, clean) };
   }
   const photoAssetId = clean(data.photoAssetId, 200);
   if (photoAssetId && !/^image-[a-zA-Z0-9-]+$/.test(photoAssetId)) throw Object.assign(new Error("Ungültiges Bild."), { status: 400 });
   const photoUrl = clean(data.photoUrl, 1000);
   if (photoUrl && !/^https:\/\/cdn\.sanity\.io\/images\//.test(photoUrl)) throw Object.assign(new Error("Ungültige Bildadresse."), { status: 400 });
-  return { name: clean(data.name, 80, true), role: clean(data.role, 160, true), bio: clean(data.bio, 1200, true), order,
+  return { name: clean(data.name, 80, true), role: clean(data.role, 160, true), bio: clean(data.bio, 1200, true), order, hidden: data.hidden === "on" || data.hidden === true,
     ...(photoAssetId ? { photo: { _type: "image", asset: { _type: "reference", _ref: photoAssetId } }, photoUrl } : {}) };
 }
 
@@ -201,11 +205,12 @@ async function api(request, env, execution) {
   if(path.startsWith('/api/wall/'))return wallApi(request,env,{client:runtime(env),session,authorized});
   if(path.startsWith('/api/live/')){const client=runtime(env);if(request.method==='POST'&&path.endsWith('/photo'))client.uploadImage=sanity(env).uploadImage;return liveApi(request,env,{client,json,session,data,defer:execution?.waitUntil?.bind(execution)});}
   if(path.startsWith('/api/abend/'))return experienceApi(request,env,{client:sanity(env),json,session,authorized,data});
-  if (request.method === "GET" && ["/api/events", "/api/team", "/api/posts"].includes(path)) {
+  if (request.method === "GET" && Object.hasOwn(websiteTypes, path.slice(5)) && path.startsWith("/api/")) {
     const user = await session(request, env);
     if (!user) return json(401, { error: "Bitte anmelden." });
     requirePermission(path==='/api/posts'?writesPosts(user):editsContent(user));
-    let items=await sanity(env).website.list({ "/api/events": "rudelEvent", "/api/team": "rudelTeamMember", "/api/posts": "rudelPost" }[path]);
+    const group = path.slice(5);
+    let items = withWebsiteDefaults(group, await sanity(env).website.list(websiteTypes[group]));
     if(!editsContent(user)){const owned=new Set((await env.LIVE_DB.prepare('SELECT content_id FROM app_content_ownership WHERE owner_account_id=?').bind(user.accountId).all()).results.map(r=>r.content_id));items=items.filter(item=>owned.has(item._id));}
     return json(200, { items });
   }
@@ -220,7 +225,7 @@ async function api(request, env, execution) {
     const client=sanity(env);
     return json(200, await (path==='/api/upload/app'?client:client.website).uploadImage(file, mime, filename));
   }
-  const match = path.match(/^\/api\/(events|team|posts)(?:\/([a-z0-9-]+))?(?:\/(publish|unpublish|archive|restore|delete))?$/i);
+  const match = path.match(/^\/api\/(events|team|posts|faqs|press)(?:\/([a-z0-9-]+))?(?:\/(publish|unpublish|archive|restore|delete))?$/i);
   if (match) {
     const auth = await authorized(request, env);
     if (auth.error) return auth.error;
@@ -230,7 +235,7 @@ async function api(request, env, execution) {
       requirePermission(!action);
       if(id)requirePermission(!!await env.LIVE_DB.prepare('SELECT content_id FROM app_content_ownership WHERE content_id=? AND owner_account_id=?').bind(id,auth.user.accountId).first());
     }
-    const type = { events: "rudelEvent", team: "rudelTeamMember", posts: "rudelPost" }[group];
+    const type = websiteTypes[group];
     const client = sanity(env).website;
     if (request.method === "POST" && !id && !action) {
       const newId = crypto.randomUUID(),newFields=fields(group, await data(request));
@@ -239,13 +244,14 @@ async function api(request, env, execution) {
       return json(201, { id: newId });
     }
     if (request.method === "PUT" && id && !action) {
-      await client.saveDraft(type, id, fields(group, await data(request)), true);
+      await client.saveDraft(type, id, fields(group, await data(request)), !isWebsiteDefault(group, id));
       return json(200, { id });
     }
     if (request.method === "POST" && id && action) {
       const candidate = await client.getDocument(`drafts.${id}`) || await client.getDocument(id);
       if (!candidate || candidate._type !== type) return json(404, { error: "Nicht gefunden." });
-      if (["archive", "restore", "delete"].includes(action) && group === "team") return json(404, { error: "Nicht gefunden." });
+      if (["archive", "restore", "delete"].includes(action) && (group === "team" || isWebsiteDefault(group, id))) return json(404, { error: "Nicht gefunden." });
+      if (action === "unpublish" && isWebsiteDefault(group, id)) return json(409, { error: "Bitte die Sichtbarkeit im Entwurf ausschalten und veröffentlichen." });
       if (action === "publish") await client.publish(id);
       else if (action === "unpublish") await client.unpublish(id);
       else if (action === "archive") await client.archive(id, type);

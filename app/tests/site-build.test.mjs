@@ -34,7 +34,7 @@ test("build targets the selected website and editorial server", async () => {
     await assert.rejects(access(built("CNAME")));
   }
   const index = await readFile(built("index.html"), "utf8");
-  assert.match(index, /assets\/rudelbar-logo-192\.webp/);
+  assert.match(index, /assets\/logo-[\w-]+\.webp/);
   const scripts = (await readdir(built("assets"))).filter(file => /^index-.*\.js$/.test(file));
   if (production) {
     const bundle = await readFile(built(`assets/${scripts[0]}`), "utf8");
@@ -43,5 +43,5 @@ test("build targets the selected website and editorial server", async () => {
   }
   assert.equal(scripts.length, 1);
   const app = await readFile(built(`assets/${scripts[0]}`), "utf8");
-  for (const text of ["Impressum", "datenschutz.html", "www.instagram.com/rudelbar/", "Aktuelles"]) assert.ok(app.includes(text));
+  for (const text of ["Impressum", "datenschutz.html", "www.instagram.com/rudelbar/", "Rudelgeschichten"]) assert.ok(app.includes(text));
 });

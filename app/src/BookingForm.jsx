@@ -2,7 +2,7 @@ import { useState } from "react";
 import { CONTACT_EMAIL, CONTACT_PHONE, sitePath } from "./site.js";
 
 export function DirectContact({ phone = true }) {
-  return <div className="direct-contact"><p>Lieber direkt Kontakt aufnehmen?</p><a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>{phone && <a href="tel:+4915259574522">{CONTACT_PHONE}</a>}</div>;
+  return <div className="direct-contact"><p>Lieber direkt Kontakt aufnehmen?</p><a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>{phone && <a href={`tel:${CONTACT_PHONE.replace(/\s+/g, "")}`}>{CONTACT_PHONE}</a>}</div>;
 }
 
 export function BookingForm({ eventMode = false }) {

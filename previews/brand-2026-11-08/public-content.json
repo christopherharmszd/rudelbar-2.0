@@ -93,6 +93,14 @@
       "order": 4,
       "role": "Teammitglied · Einsatzbeauftragter",
       "localPhoto": "assets/team-4.jpg"
+    },
+    {
+      "_id": "rudel-team-chris",
+      "bio": "Chris legt bei den Rudelabenden auf. Er findet die passende Musik zum Ankommen und Schnacken und dreht auf, wenn die ersten Füße wippen. Für eure Musikwünsche hat er ein offenes Ohr.",
+      "name": "Chris",
+      "order": 5,
+      "role": "DJ · Musik und gute Laune",
+      "localPhoto": "assets/team-chris.jpg"
     }
   ]
 }
