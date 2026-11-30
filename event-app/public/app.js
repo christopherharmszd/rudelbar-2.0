@@ -18,14 +18,14 @@
   const {mountGuestMap}=await import(preview?'/abend-preview/guest-map.js?v=games1':'/guest-map.js?v=games1');
   const {stationInteraction}=await import(preview?'/abend-preview/station-actions.js?v=games1':'/station-actions.js?v=games1');
   const {resetGuestApp}=await import(preview?'/abend-preview/guest-reset.js':'/guest-reset.js');
-  const {createGuestAccount}=await import(preview?'/abend-preview/guest-access.js?v=194-evening':'/guest-access.js?v=194-evening');
+  const {createGuestAccount}=await import(preview?'/abend-preview/guest-access.js?v=195-guest':'/guest-access.js?v=195-guest');
   const {createGuestLive}=await import(preview?'/abend-preview/guest-live.js?v=194-evening':'/guest-live.js?v=194-evening');
   const live=createGuestLive({root,screen,getExperience:()=>experience,getEventId:()=>activeEventId,getName:()=>state.name,accessCode,preview,navigate:(v,id)=>go(v,id),update:()=>render(),onAction:e=>analytics.track(e),onOpenChat:id=>social?.open({conversationId:id}),onOpenWall:(id,seq)=>memoryWall?.open({postId:id.slice(5),noticeSeq:seq}),onOpenRaffle:()=>raffle?.open(),onOpenPair:id=>encounters?.chat(id),getExtraInbox:filters=>[groups?.inbox(filters),social?.tiles(filters),encounters?.tiles(filters)].filter(Boolean).join(''),loadExtraInbox:()=>Promise.allSettled([social?.list(),encounters?.list(),groups?.loadSummary()]),onAuthRequired:()=>account?.invalidate()});
-  const {createGuestSocial}=await import(preview?'/abend-preview/guest-social.js':'/guest-social.js');
+  const {createGuestSocial}=await import(preview?'/abend-preview/guest-social.js?v=195-guest':'/guest-social.js?v=195-guest');
   social=createGuestSocial({api:live.api,ensureSession:options=>account.ensure(options),preview,mark:(id,seq)=>live.mark(id,seq),onName:name=>{state.name=name;save();render();account?.check();}});
-  const {createGuestEncounters}=await import(preview?'/abend-preview/guest-encounters.js':'/guest-encounters.js');
-  encounters=createGuestEncounters({api:live.api,ensureSession:options=>account.ensure(options),isOpen:()=>!!experience,getEventId:()=>activeEventId,preview,mark:(id,seq)=>live.mark(id,seq)});
-  const {createGuestRaffle}=await import(preview?'/abend-preview/guest-raffle.js?v=194-evening':'/guest-raffle.js?v=194-evening');
+  const {createGuestEncounters}=await import(preview?'/abend-preview/guest-encounters.js?v=195-guest':'/guest-encounters.js?v=195-guest');
+  encounters=createGuestEncounters({api:live.api,ensureSession:options=>account.ensure(options),isOpen:()=>!!experience,getEventId:()=>activeEventId,preview,mark:(id,seq)=>live.mark(id,seq),editProfile:options=>social.profile(options),openContacts:()=>go('contacts')});
+  const {createGuestRaffle}=await import(preview?'/abend-preview/guest-raffle.js?v=195-guest':'/guest-raffle.js?v=195-guest');
   raffle=createGuestRaffle({api:live.api,ensureSession:options=>account.ensure(options),isOpen:()=>!!experience,preview,mark:(id,seq)=>live.mark(id,seq)});
   const {createGuestWall}=await import(preview?'/abend-preview/guest-wall.js?v=194-evening':'/guest-wall.js?v=194-evening');
   memoryWall=createGuestWall({getEventId:()=>activeEventId,accessCode,ensureSession:options=>account.ensure(options),isOpen:()=>!!experience,preview,mark:(id,seq)=>live.mark(id,seq)});
@@ -60,7 +60,7 @@
   }
   function contactsPage(){
     const active=(contactState?.pairs||[]).filter(pair=>pair.state==='active');
-    return `<button type="button" class="re-back" data-action="evening">${icon('chevron-left')}Zurück zu Mein Abend</button>`+heading('','Bestätigte Kontakte','Hier siehst du Kontakte, die ihr nach einer Begegnung gegenseitig bestätigt habt.')
+    return `<button type="button" class="re-back" data-action="evening">${icon('chevron-left')}Zurück zu Mein Abend</button>`+heading('','In Kontakt bleiben','Hier findest du Menschen wieder, mit denen du nach dem Abend in Kontakt bleiben möchtest. Ihr bestätigt das beide im jeweiligen Gespräch.')
      +(contactError?`<p class="re-error" role="alert">${esc(contactError.message)}</p>`:contactState===null?'<p>Kontakte werden geladen …</p>':active.length?
        `<div class="re-stack re-section">${active.map(pair=>pair.conversationId?tile(pair.name,'Euer Gespräch öffnen','messages-square','contact-chat',`data-id="${esc(pair.conversationId)}"`):`<p>${esc(pair.name)}</p>`).join('')}</div>
         <p>Mit einem persönlichen E-Mail-Link kannst du diese Kontakte später wieder öffnen.</p>${button('E-Mail-Link anfordern','contacts-portal','',true)}`
@@ -160,15 +160,16 @@
     });
     const settings=experience.encounters;
     const ways=settings?.enabled?[
-     tile('Anschluss finden','Lerne Menschen an diesem Abend kennen.','users-round','encounters'),
      ...(settings.danceEnabled?[tile('Jemanden zum Tanzen finden','','music-2','encounters','data-mode="dance"')]:[]),
-     ...(settings.playEnabled?[tile('Mitspielende finden','Für eine Runde vor Ort.','dices','encounters','data-mode="play"')]:[])
+     ...(settings.playEnabled?[tile('Mitspielende finden','Für eine Runde vor Ort.','dices','encounters','data-mode="play"')]:[]),
+     ...(settings.datingEnabled?[tile('Offen für ein Kennenlernen','Freiwillig und ab 18.','heart','encounters','data-mode="dating"')]:[]),
+     ...(settings.hostedOffers?[tile('Gemeinsam ankommen','Betreute Treffen für diesen Abend.','users-round','encounters','data-mode="hosted"')]:[])
     ]:[];
     return heading('','Mein Abend')
      +(ways.length?`<section class="re-section"><h2>Mit anderen zusammenkommen</h2><div class="re-stack">${ways.join('')}</div></section>`:'')
      +groups.entry()
-     +(items.length?`<section class="re-section"><h2>Gemerkt</h2><div class="re-stack">${items.map(contentTile).join('')}</div></section>`:'')
-     +(experience.raffle?.enabled?`<button type="button" class="re-text-link re-game-bookmark" data-action="raffle-mine">${icon('ticket')} Meine Lose</button>`:'');
+     +((experience.raffle?.enabled||settings?.contactsEnabled)?`<section class="re-section re-stack">${experience.raffle?.enabled?tile('Meine Lose','Bei einer offenen Verlosung mitmachen oder dein Los ansehen.','ticket','raffle-mine'):''}${settings?.contactsEnabled?tile('In Kontakt bleiben','Bestätigte Kontakte nach dem Abend wiederfinden.','contact-round','contacts'):''}</section>`:'')
+     +(items.length?`<section class="re-section"><h2>Gemerkt</h2><div class="re-stack">${items.map(contentTile).join('')}</div></section>`:'');
   }
   function noticeIntro(){
     return heading('','Mitteilungen für deinen Abend','Erfahre, wenn das Team dir antwortet oder es eine Rückmeldung zu deinem Beitrag gibt.')

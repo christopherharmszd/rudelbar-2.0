@@ -26,7 +26,7 @@ export function encounterIssues(input={}){
 export function cleanEncounterProfile(input,config,mode){
  const c=cleanEncounters(config);if(!Object.hasOwn(ENCOUNTER_MODES,mode)||!c.enabled||!c[mode+'Enabled'])fail('Diese Begegnungsmöglichkeit ist nicht eingeschaltet.');
  if(input.agree!==true||input.policyVersion!==c.policyVersion)fail('Bitte die freiwillige Sichtbarkeit für diesen Abend ausdrücklich bestätigen.');
- const about=text(input.about||'',400),interests=[...new Set(list(input.interests||[],8).map(v=>text(v,40)).filter(Boolean))];
+ const about=text(input.about||'',500),interests=[...new Set(list(input.interests||[],12).map(v=>text(v,40)).filter(Boolean))];
  let gender='',seeking=[],genderDescription='';if(mode==='dating'){
   if(input.over18!==true)fail('Das Dating-Angebot ist nur mit ausdrücklicher 18+-Selbstauskunft verfügbar.');
   if(!Object.hasOwn(ENCOUNTER_GENDERS,input.gender))fail('Bitte eine eigene Angabe wählen. Wir leiten sie nicht aus deinem Namen ab.');gender=input.gender;
