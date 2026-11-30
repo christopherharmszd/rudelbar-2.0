@@ -23,7 +23,14 @@ async function published(type) {
   url.searchParams.set("query", `*[_type == "${type}" && archived != true]`);
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(20000) });
+      let response = await fetch(url, { signal: AbortSignal.timeout(20000) });
+      if (response.status === 402) {
+        const cdnUrl = new URL(url);
+        cdnUrl.hostname = cdnUrl.hostname.replace(".api.sanity.io", ".apicdn.sanity.io");
+        cdnUrl.searchParams.set("cacheMode", "noStale");
+        console.warn(`Sanity ${type}: API quota exhausted, reading published content from the API CDN.`);
+        response = await fetch(cdnUrl, { signal: AbortSignal.timeout(20000) });
+      }
       if (!response.ok) throw new Error(`Sanity ${type}: HTTP ${response.status}`);
       const data = await response.json();
       if (!Array.isArray(data.result)) throw new Error(`Sanity ${type}: invalid response`);
