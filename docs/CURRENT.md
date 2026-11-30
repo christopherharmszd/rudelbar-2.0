@@ -4,6 +4,8 @@ In Backstage unter **Unser Angebot → Karten** werden Produkte, Rubriken, Varia
 
 Die Vorschau und die Freigabe verwenden dieselbe Aufbereitung. Die veröffentlichte Karte liegt im bestehenden Abend-Snapshot in D1. Eine zentrale Änderung erreicht einen bereits geöffneten Abend mit der nächsten Freigabe. Ältere Freigaben mit der bisherigen Karte bleiben lesbar. Für den Umbau ist keine Datenbankmigration erforderlich.
 
+Backstage `462b8c8a-da22-4f25-8bc3-adfb9adbdad1` aus `f7a71e6` und Gäste-App `6e1411fd-81fa-4193-866d-66b60969c95b` aus `89f3a74` sind veröffentlicht. Die Winterkarte mit sieben Rubriken, 22 Produkten und 29 Preiszeilen ist im privaten App-Testabend in Wakendorf I freigegeben. Geprüft wurden Backstage-Import, Entwurf, Freigabe, Live-Zugang, Pfand, Preisvarianten und Produktdetails. Ohne privaten Zugangscode liefert der Abend weiterhin HTTP 404. Beim gezielten Abruf des privaten Abends, des Abends ohne Code und des öffentlichen Einstiegs blieb der Sanity-Zähler bei 417. 282 automatisierte Tests erfolgreich.
+
 # Betrieb und Sanity-Abrufe · 30. November 2026
 
 Die D1-Sicherung wurde lokal erfolgreich wiederhergestellt. Die drei additiven Migrationen 0016–0018 sind auf der laufenden Datenbank angewendet. Backstage ist unter Version `f3c418b1-22b2-4924-91f1-84690172fb7e` mit aktivem Abrufbudget veröffentlicht. Vor der Erstübernahme hat der Zähler seit Aktivierung keine Sanity-Versuche erfasst. Die Limits bleiben bei 1.000 Versuchen pro UTC-Tag und 20.000 pro UTC-Monat für diesen Worker.
