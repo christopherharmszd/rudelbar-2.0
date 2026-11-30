@@ -5,6 +5,8 @@ import {sqliteD1} from './sqlite-d1.mjs';
 import {createLiveService} from '../lib/live-service.mjs';
 import {topicsForSignals} from '../lib/live-signals.mjs';
 import {trimRudelMessages} from '../lib/rudel-groups.mjs';
+import {rudelMediaFetch} from '../lib/rudel-media.mjs';
+import {TEST_PREVIEW} from './wall-images.mjs';
 import guestWorker from '../../event-app/worker.mjs';
 
 function fixture(){
@@ -97,4 +99,32 @@ test('guest worker routes invitation lookup and accepts only same-origin group m
  assert.equal((await guestWorker.fetch(post({origin:'https://elsewhere.example'}),env)).status,403);
  assert.equal((await guestWorker.fetch(post({origin,cookie:'rbv_abend=session'}),env)).status,200);
  assert.equal(calls[1][1].sessionToken,'session');
+});
+
+test('a Rudel photo stays behind membership and join position and survives an idempotent retry',async()=>{
+ const {db,ctx,guest}=fixture();
+ ctx.release.versionId='version-abend';
+ try{
+  const owner=await guest('Alex'),member=await guest('Sam'),outsider=await guest('Mika');
+  const group=await owner.call('create',{name:'Rudel',clientKey:crypto.randomUUID()}),groupId=group.id;
+  await member.call('request',{invite:group.invite});
+  const [request]=(await owner.call('list')).requests;
+  await owner.call('approve',{groupId,participantId:request.participantId});
+  const photoId=crypto.randomUUID(),objects=new Map(),env={LIVE_DB:db,RUDELBAR_CONNECTED_IDENTITY:'1',GUEST_MEDIA:{
+   async put(key,data){objects.set(key,data);},async get(key){const body=objects.get(key);return body?{body,size:body.byteLength}:null;}
+  }};
+  const serve=(guest,method)=>rudelMediaFetch(new Request('https://guest.test/api/guest/rudel-media/'+groupId+'/'+photoId+'?abend=abend',
+   {method,headers:{'origin':'https://guest.test','x-rudelbar-guest-token':guest.loggedIn.sessionToken,'content-type':'image/jpeg'},
+    ...(method==='PUT'?{body:TEST_PREVIEW}:{})}),env,null,{getContext:async()=>ctx});
+  assert.equal((await serve(outsider,'PUT')).status,404);
+  assert.equal((await serve(owner,'PUT')).status,200);
+  assert.equal((await serve(member,'GET')).status,404);
+  const input={groupId,photoId,clientKey:photoId,body:''};
+  await owner.call('send',input);await owner.call('send',input);
+  assert.equal((await member.call('chat',{groupId})).messages[0].photoId,photoId);
+  assert.equal((await serve(member,'GET')).status,200);
+  assert.equal((await serve(outsider,'GET')).status,404);
+  await owner.call('remove',{groupId,participantId:request.participantId});
+  assert.equal((await serve(member,'GET')).status,404);
+ }finally{db.connection.close();}
 });

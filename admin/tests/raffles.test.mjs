@@ -138,3 +138,21 @@ test('closed-evening receipts expose their actual late-redemption policy and onl
   }finally{s.close();}
  }
 });
+
+test('an existing raffle keeps its ticket and rules when approved guest copy changes',async()=>{
+ const s=await setup({format:'virtual'});
+ try{
+  await s.service.start(s.admin,'evening',s.a.id);
+  assert.equal((await s.enter(0)).actions[0].ticketNumber,'001');
+  s.ctx.release.config.raffle.actions[0].presentation={title:'Verlosung des Abends',intro:'Hol dir dein Los.',prizes:{first:'Rudel-Moment'}};
+  const replay=await s.enter(0),second=await s.enter(1);
+  assert.equal(replay.actions[0].title,'Verlosung des Abends');
+  assert.equal(replay.actions[0].ticketNumber,'001');
+  assert.equal(second.actions[0].ticketNumber,'002');
+  await s.service.freeze(s.admin,'evening',s.a.id,{revision:(await s.staff()).revision});
+  await s.draw();
+  const staff=await s.staff(),shown=await s.service.results(s.guests[0],s.a.id);
+  assert.equal(shown.results[0].ticketNumber,staff.draws[0].ticketNumber);
+  assert.equal(shown.results[0].prizeName,'Rudel-Moment');
+ }finally{s.close();}
+});

@@ -183,3 +183,16 @@ test('read feedback stays in the owner history; guest deletion removes both medi
   await assert.rejects(()=>s.wall.media('evening',post.id,'preview',{person:guest}),bad(404));
  }finally{s.close();}
 });
+
+test('one photo consent request records both choices and prevents changing an already applied operation',async()=>{
+ const s=await setup();
+ try{
+  const guest=s.guests[0],value={display:true,external:false,policyVersion:'wall-v1',clientKey:crypto.randomUUID()};
+  await assert.rejects(()=>s.wall.setPhotoConsent(guest,{...value,external:'yes'}),bad(400));
+  const consent=await s.wall.setPhotoConsent(guest,value);
+  assert.equal(consent.displayAllowed,true);assert.equal(consent.externalDecided,true);assert.equal(consent.externalAllowed,false);
+  assert.equal((await s.wall.setPhotoConsent(guest,value)).displayAllowed,true);
+  await assert.rejects(()=>s.wall.setPhotoConsent(guest,{...value,external:true}),bad(409));
+  assert.equal(s.db.connection.prepare('SELECT COUNT(*) AS n FROM guest_consent_history').get().n,2);
+ }finally{s.close();}
+});

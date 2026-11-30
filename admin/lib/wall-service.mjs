@@ -47,42 +47,51 @@ export function createWallService(env,{context,visitor,notifyOwner=async()=>{}})
    externalEnabled:external?.enabled===1||!!previousExternal,
    posts:rows.map(r=>({...dto(r),displayConsent:!!r.display_consent,externalConsent:!!r.external_consent,noticeSeq:r.notice_seq||0}))};
  }
- async function setParticipationConsent(person,input,purpose){
+ async function setParticipationConsent(person,input,choices){
   const s=await state(person.event_id,'',person),now=Date.now();
-  if(typeof input.enabled!=='boolean')fail('Bitte die Fotofreigabe eindeutig wählen.');
-  if(input.enabled&&(!s.open||input.policyVersion!==s.config.policyVersion))fail('Die Fotofreigabe hat sich geändert. Bitte öffne sie erneut.',409);
-  const version=s.config.policyVersion,op=id(input.clientKey),recordId=crypto.randomUUID();
-  const allowed=[person.session_id||person.id,person.id,now];
+  if(choices.some(([,enabled])=>typeof enabled!=='boolean'))fail('Bitte die Fotofreigabe eindeutig wählen.');
+  const grant=choices.some(([,enabled])=>enabled);
+  if(grant&&(!s.open||input.policyVersion!==s.config.policyVersion))fail('Die Fotofreigabe hat sich geändert. Bitte öffne sie erneut.',409);
+  const version=s.config.policyVersion,op=id(input.clientKey);
+  const records=choices.map(([purpose,enabled])=>({id:crypto.randomUUID(),purpose,enabled}));
+  const marks=records.map(()=>'?').join(',');
   const statements=[
-   db.prepare(`INSERT INTO guest_consent_history(id,participation_id,purpose,version,enabled,changed_at,operation_key)
-    SELECT ?,?,?,?,?,?,? WHERE ${accessGuard}${input.enabled?' AND '+releaseGuard:''}
-    ON CONFLICT(participation_id,purpose,operation_key) DO NOTHING`)
-    .bind(recordId,person.id,purpose,version,Number(input.enabled),now,op,...allowed,...(input.enabled?[person.event_id,s.ctx.release.versionId]:[])),
+   db.prepare(`WITH changes(id,purpose,enabled) AS (VALUES ${records.map(()=>'(?,?,?)').join(',')})
+    INSERT INTO guest_consent_history(id,participation_id,purpose,version,enabled,changed_at,operation_key)
+    SELECT id,?,purpose,?,enabled,?,? FROM changes WHERE ${accessGuard}${grant?' AND '+releaseGuard:''}
+    AND NOT EXISTS(SELECT 1 FROM guest_consent_history WHERE participation_id=? AND operation_key=? AND purpose IN (${marks}))`)
+    .bind(...records.flatMap(row=>[row.id,row.purpose,Number(row.enabled)]),person.id,version,now,op,
+     person.session_id||person.id,person.id,now,...(grant?[person.event_id,s.ctx.release.versionId]:[]),person.id,op,...records.map(row=>row.purpose)),
    db.prepare(`INSERT INTO guest_consents(participation_id,purpose,version,enabled,changed_at)
-    SELECT participation_id,purpose,version,enabled,changed_at FROM guest_consent_history
-    WHERE id=?
+    SELECT participation_id,purpose,version,enabled,changed_at FROM guest_consent_history WHERE id IN (${marks})
     ON CONFLICT(participation_id,purpose) DO UPDATE SET version=excluded.version,enabled=excluded.enabled,changed_at=excluded.changed_at`)
-    .bind(recordId)
+    .bind(...records.map(row=>row.id))
   ];
-  const display=purpose==='wall-display';
-  if(!input.enabled){
+  let hiddenIndex=-1;
+  for(const record of records.filter(row=>!row.enabled)){
+   const display=record.purpose==='wall-display';
    if(!display)statements.push(db.prepare(`INSERT OR IGNORE INTO wall_consent_history(post_id,purpose,enabled,version,recorded_at,operation_key)
     SELECT id,'external',0,consent_version,?,? FROM wall_posts WHERE event_id=? AND participation_id=? AND external_consent=1
-    AND EXISTS(SELECT 1 FROM guest_consent_history WHERE id=?)`).bind(now,'evening-'+recordId,person.event_id,person.id,recordId));
+    AND EXISTS(SELECT 1 FROM guest_consent_history WHERE id=?)`).bind(now,'evening-'+record.id,person.event_id,person.id,record.id));
+   if(display)hiddenIndex=statements.length;
    statements.push(db.prepare(`UPDATE wall_posts SET ${display?"display_consent=0,status='hidden'":'external_consent=0'},revision=revision+1,last_actor=?,updated_at=?
     WHERE event_id=? AND participation_id=? AND ${display?'display_consent':'external_consent'}=1
-    AND EXISTS(SELECT 1 FROM guest_consent_history WHERE id=?)`).bind(person.id,now,person.event_id,person.id,recordId));
+    AND EXISTS(SELECT 1 FROM guest_consent_history WHERE id=?)`).bind(person.id,now,person.event_id,person.id,record.id));
   }
   const result=await db.batch(statements);
   if(!result[0].meta.changes){
-   const prior=await first('SELECT enabled,version FROM guest_consent_history WHERE participation_id=? AND purpose=? AND operation_key=?',[person.id,purpose,op]);
-   if(prior?.enabled!==Number(input.enabled)||prior.version!==version)fail('Die Freigabe wurde inzwischen geändert. Bitte erneut öffnen.',409);
+   const prior=await all(`SELECT purpose,enabled,version FROM guest_consent_history WHERE participation_id=? AND operation_key=? AND purpose IN (${marks})`,[person.id,op,...records.map(row=>row.purpose)]);
+   if(!records.every(row=>prior.some(old=>old.purpose===row.purpose&&old.version===version&&old.enabled===Number(row.enabled))))fail('Die Freigabe wurde inzwischen geändert. Bitte erneut öffnen.',409);
   }
-  if(display&&result[2]?.meta.changes)await notify(person.event_id,{hard:true});
+  if(result[hiddenIndex]?.meta.changes)await notify(person.event_id,{hard:true});
   return own(person);
  }
- const setDisplayConsent=(person,input)=>setParticipationConsent(person,input,'wall-display');
- const setEventExternalConsent=(person,input)=>setParticipationConsent(person,input,'wall-external');
+ const setDisplayConsent=(person,input)=>setParticipationConsent(person,input,[['wall-display',input.enabled]]);
+ const setEventExternalConsent=(person,input)=>setParticipationConsent(person,input,[['wall-external',input.enabled]]);
+ function setPhotoConsent(person,input){
+  if(input.display!==true)fail('Bitte wähle, ob du den Beitrag mit Gästen dieses Abends teilen möchtest.');
+  return setParticipationConsent(person,input,[['wall-display',input.display],['wall-external',input.external]]);
+ }
  async function reserve(person,input){const s=await state(person.event_id,'',person);if(!s.open)fail('Die Memory Wall ist gerade geschlossen.',409);if(!bucket)fail('Die private Fotoablage ist noch nicht verbunden.',503);const value={id:id(input.id),mime:input.mime,originalBytes:input.originalBytes,previewBytes:input.previewBytes,originalHash:input.originalHash,previewHash:input.previewHash};
  if(!['image/jpeg','image/png','image/webp'].includes(value.mime)||!Number.isSafeInteger(value.originalBytes)||value.originalBytes<1||value.originalBytes>s.config.maxPhotoMB*1024**2||!Number.isSafeInteger(value.previewBytes)||value.previewBytes<1||value.previewBytes>750000||![value.originalHash,value.previewHash].every(v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v)))fail('Bitte ein gültiges Foto mit kompakter JPEG-Vorschau vorbereiten.',413);
  const previous=await first('SELECT * FROM wall_media WHERE id=?',[value.id]);if(previous){if(previous.event_id!==person.event_id||previous.participation_id!==person.id||previous.original_hash!==value.originalHash||previous.preview_hash!==value.previewHash||previous.original_bytes!==value.originalBytes||previous.preview_bytes!==value.previewBytes||previous.mime!==value.mime)fail('Diese Fotokennung gehört zu einem anderen Versand.',409);return {id:previous.id,originalReady:!!previous.original_ready,previewReady:!!previous.preview_ready};}
@@ -173,5 +182,5 @@ export function createWallService(env,{context,visitor,notifyOwner=async()=>{}})
 
  async function controls(user,eventId,input){requirePermission(mayModerate(user,eventId));if(input){const c=input.config;if(!c||!['invite','wall','focus'].includes(c.mode)||!['growing','mosaic','editorial'].includes(c.layout)||!['gallery','cinema'].includes(c.frame)||![6,12,20].includes(c.density)||!Number.isSafeInteger(c.page)||c.page<0||c.page>1000||typeof c.header!=='boolean'||typeof c.qr!=='boolean'||typeof c.focusId!=='string'||c.focusId.length>90||!Number.isSafeInteger(input.revision))fail('Bitte die Leinwand-Einstellungen prüfen.');if(c.focusId&&!await first("SELECT 1 AS yes FROM wall_posts WHERE id=? AND event_id=? AND status='approved' AND display_consent=1 AND expires_at>?",[c.focusId,eventId,Date.now()]))fail('Bitte einen freigegebenen Moment wählen.');const encoded=JSON.stringify(Object.fromEntries(Object.keys(STAGE_DEFAULTS).map(k=>[k,c[k]]))),r=input.revision===0?await run('INSERT OR IGNORE INTO wall_controls(event_id,config_json,updated_at) VALUES(?,?,?)',[eventId,encoded,Date.now()]):await run('UPDATE wall_controls SET config_json=?,updated_at=?,revision=revision+1 WHERE event_id=? AND revision=?',[encoded,Date.now(),eventId,input.revision]);if(!r.meta.changes)fail('Die Leinwand wurde inzwischen verändert.',409);await notify(eventId);}const row=await first('SELECT * FROM wall_controls WHERE event_id=?',[eventId]);return {config:{...STAGE_DEFAULTS,...JSON.parse(row?.config_json||'{}')},revision:row?.revision||0};}
  async function favorite(user,eventId,input){requirePermission(mayModerate(user,eventId));if(typeof input.enabled!=='boolean')fail('Bitte Favorit eindeutig setzen.');const post=await first('SELECT id FROM wall_posts WHERE id=? AND event_id=?',[id(input.id),eventId]);if(!post)fail('Beitrag nicht gefunden.',404);const actor=user.accountId||'legacy-redaktion';if(input.enabled)await run('INSERT OR IGNORE INTO wall_favorites VALUES(?,?,?,?)',[eventId,post.id,actor,Date.now()]);else await run('DELETE FROM wall_favorites WHERE post_id=? AND actor_id=?',[post.id,actor]);return {ok:true,note:'Ein Favorit ist keine Freigabe zur externen Verwendung.'};}
- return {state,publicState,own,setDisplayConsent,setEventExternalConsent,reserve,upload,submit,withdraw,deletePost,externalConsent,media,moderate,controls,favorite,notify,mayModerate,mayArchive};
+ return {state,publicState,own,setDisplayConsent,setEventExternalConsent,setPhotoConsent,reserve,upload,submit,withdraw,deletePost,externalConsent,media,moderate,controls,favorite,notify,mayModerate,mayArchive};
 }

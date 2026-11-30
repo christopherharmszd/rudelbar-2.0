@@ -1,6 +1,6 @@
 import {watchLiveUpdates} from './live-updates.js';
 import {guestError,normalizeGuestError} from './guest-access.js';
-import {stripJpegMetadata} from './compact-jpeg.js';
+import {preparePhoto} from './photo-preview.js';
 import {esc,connectWall} from './wall-view.js';
 
 const sha=async data=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),byte=>byte.toString(16).padStart(2,'0')).join('');
@@ -9,20 +9,6 @@ const states={pending:'Beim Team',approved:'Veröffentlicht',hidden:'Nicht sicht
 const button=(label,action,secondary=false)=>'<button type="button" class="re-btn'+(secondary?' re-btn-secondary':'')+'" data-wall-action="'+action+'">'+label+'</button>';
 const back=(label,action)=>'<button type="button" class="re-back" data-wall-action="'+action+'">‹ '+label+'</button>';
 
-async function preparePhoto(file,maxPhotoMB){
- if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>maxPhotoMB*1024**2)throw new Error('Bitte ein JPG-, PNG- oder WebP-Foto bis '+maxPhotoMB+' MB auswählen.');
- const image=await createImageBitmap(file);
- try{
-  const scale=Math.min(1,1400/image.width,1400/image.height),canvas=document.createElement('canvas');
-  canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));
-  const ctx=canvas.getContext('2d');ctx.fillStyle='#f3eee3';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);
-  const jpeg=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.82));
-  if(!jpeg)throw new Error('Das Foto konnte nicht vorbereitet werden.');
-  const preview=new Blob([stripJpegMetadata(new Uint8Array(await jpeg.arrayBuffer()))],{type:'image/jpeg'});
-  if(preview.size>750000)throw new Error('Bitte ein kleineres Foto auswählen.');
-  return preview;
- }finally{image.close();}
-}
 
 export function createGuestWall({getEventId,accessCode,ensureSession,isOpen=()=>true,preview=false,mark=async()=>{}}){
  let retainedEvent='',draft=newDraft();
@@ -57,6 +43,7 @@ export function createGuestWall({getEventId,accessCode,ensureSession,isOpen=()=>
   body.className='vm-sheet-body';node.append(body);
   let page=permissions?'permissions':postId?'own-detail':mine?'mine':'gallery',selected=postId;
   let markedSeq=0,own=null,data=null,error=null,info='',closed=false,busy=false,feed=null,stopOwn=null,focusPopup=null,previewUrl='',previewFile=null;
+  let photoChoice=null;
   let galleryPage=1,requestedPage=1,focusPage=false,swipeStart=null,lastSwipe=0;
 
   function draftPreview(){
@@ -107,28 +94,30 @@ export function createGuestWall({getEventId,accessCode,ensureSession,isOpen=()=>
     +(post.text?'<p class="re-message-copy">'+esc(post.text)+'</p>':'')
     +'<div class="rw-gallery-actions">'+button('Beitrag löschen','confirm-delete',true)+'</div>');
   }
-  function externalChoice(manage){
-   const description='<p>Du kannst Rudelbar zusätzlich erlauben, deine ab jetzt geteilten Beiträge außerhalb dieses Abends zu verwenden, etwa auf der Rudelbar-Webseite oder in sozialen Medien. Deine Entscheidung gilt für diesen Abend. Du kannst sie jederzeit unter Datenschutz & Freigaben ändern.</p>';
-   const choices=manage?'<p class="re-rudel-status">'+(own.externalAllowed?'Du hast die externe Verwendung erlaubt.':own.externalEnabled?'Für frühere Beiträge besteht eine externe Freigabe.':'Die externe Verwendung ist nicht freigegeben.')+'</p>'
-    +(own.externalEnabled?button('Externe Freigabe zurückziehen','revoke-external',true):'')
-    +(own.open&&!own.externalAllowed?button('Externe Verwendung erlauben','allow-external',true):'')
-    :button('Externe Verwendung erlauben','allow-external')+button('Nur für diesen Abend','decline-external',true);
-   return '<section class="re-section"><h2>Externe Verwendung</h2>'+description+'<div class="rw-consent-actions">'+choices+'</div></section>';
+  function permissionSwitch(key,label,checked,detail=''){
+   return '<label class="rw-switch"><span><strong>'+esc(label)+'</strong>'+(detail?'<small>'+esc(detail)+'</small>':'')+'</span>'
+    +'<input type="checkbox" role="switch" name="'+key+'" '+(checked?'checked':'')+'></label>';
   }
   function consent(){
    const manage=page==='permissions';
    if(!own)return '<p>Deine Freigaben werden geladen …</p>';
-   return (manage?'':back('Fotos','gallery'))+'<h2>Freigabe für Fotos und Grüße</h2><p>'+esc(own.settings.notice)+'</p>'
-    +'<p>'+ (own.settings.moderation?'Das Team prüft deine Beiträge vor der Veröffentlichung.':'Deine Beiträge erscheinen nach dem Teilen direkt.')+' Gäste dieses Abends können sie in der App und auf der Leinwand sehen. Deine Freigabe kannst du später unter Datenschutz & Freigaben zurückziehen.</p>'
-    +'<p>Im geschützten Archiv bleibt dein Beitrag bis zu '+own.settings.archiveDays+' Tage erhalten.</p>'
-    +(own.settings.privacyUrl?'<p><a href="'+esc(own.settings.privacyUrl)+'" target="_blank" rel="noopener">Datenschutzinformationen öffnen</a></p>':'')
-    +(manage&&own.displayEnabled?'<p class="re-rudel-status">Deine Beiträge dürfen angezeigt werden.</p>'+button('Freigabe zurückziehen','confirm-consent',true):own.open?button('Zustimmen und '+(manage?'speichern':'weiter'),'allow'):'<p>Der Abend ist geschlossen.</p>')
-    +(manage?externalChoice(true):'');
+   if(!photoChoice)photoChoice={display:own.displayAllowed,external:own.externalAllowed};
+   const title=manage?'Deine Freigaben für Fotos und Grüße':'Wie möchtest du deine Beiträge teilen?';
+   const form=permissionSwitch('photo-display','Ich möchte meine Fotos und Grüße mit den Gästen dieses Abends teilen.',
+    manage?own.displayEnabled:photoChoice.display,'In der App und, wenn es eine gibt, auf der Leinwand vor Ort.')
+    +permissionSwitch('photo-external','Rudelbar darf meine Beiträge auch auf der eigenen Website und auf Social Media zeigen.',
+     manage?own.externalEnabled:photoChoice.external,'Freiwillig. Du kannst diese Freigabe jederzeit ändern.');
+   return (manage?'':back('Fotos','gallery'))+'<h2>'+title+'</h2>'
+    +'<p class="re-lead">Gemeinsame Momente, die ihr nach dem Abend wiederfinden könnt. Du entscheidest, wo deine Beiträge zu sehen sind.</p>'
+    +'<div class="rw-consent-switches">'+form+'</div>'
+    +'<p class="re-small">Dein Beitrag bleibt bis zu '+own.settings.archiveDays+' Tage im geschützten Archiv. Unter Datenschutz &amp; Freigaben kannst du deine Auswahl jederzeit ändern.</p>'
+    +(own.settings.privacyUrl?'<p class="re-small"><a href="'+esc(own.settings.privacyUrl)+'" target="_blank" rel="noopener">Datenschutzinformationen</a></p>':'')
+    +(!manage&&own.open?'<button type="button" class="re-btn re-compact-action" data-wall-action="confirm-photo" '+(photoChoice.display?'':'disabled')+'>Zustimmen und weiter</button>':'')
+    +(!own.open?'<p class="re-small">Der Abend ist geschlossen. Du kannst frühere Freigaben zurückziehen.</p>':'');
   }
   function composer(){
    if(!own)return back('Fotos','gallery')+'<p>Dein Beitrag wird vorbereitet …</p>';
-   if(!own.displayAllowed)return consent();
-   if(!own.externalDecided)return back('Fotos','gallery')+externalChoice(false);
+   if(!own.displayAllowed||!own.externalDecided)return consent();
    const picture=draftPreview();
    return back('Fotos','gallery')+'<h2>Beitrag teilen</h2><form id="wall-composer" class="re-form"><div class="re-field"><label for="wall-text">Dein Gruß</label><textarea id="wall-text" name="text" rows="4" maxlength="1500">'+esc(draft.text)+'</textarea></div>'
     +'<div class="rw-photo-choices">'+button('Foto aufnehmen','camera',true)+button('Foto auswählen','library',true)+'</div>'
@@ -175,14 +164,13 @@ export function createGuestWall({getEventId,accessCode,ensureSession,isOpen=()=>
    document.body.append(popup);popup.showModal();
    return new Promise(resolve=>popup.addEventListener('close',()=>{const agreed=popup.returnValue==='confirm';popup.remove();resolve(agreed);},{once:true}));
   }
-  async function modify(action){
+  async function modify(action,enabled){
+   const consentMeta={policyVersion:own?.settings.policyVersion,clientKey:crypto.randomUUID()};
    const operation={
-    allow:['display-consent',{enabled:true,policyVersion:own?.settings.policyVersion,clientKey:crypto.randomUUID()}],
-    'confirm-consent':['display-consent',{enabled:false,clientKey:crypto.randomUUID()}],
-    'confirm-delete':['delete',{id:selected}],
-    'allow-external':['event-external-consent',{enabled:true,policyVersion:own?.settings.policyVersion,clientKey:crypto.randomUUID()}],
-    'decline-external':['event-external-consent',{enabled:false,clientKey:crypto.randomUUID()}],
-    'revoke-external':['event-external-consent',{enabled:false,clientKey:crypto.randomUUID()}]
+    'confirm-photo':['photo-consent',{...consentMeta,...photoChoice}],
+    'photo-display':['display-consent',{...consentMeta,enabled}],
+    'photo-external':['event-external-consent',{...consentMeta,enabled}],
+    'confirm-delete':['delete',{id:selected}]
    }[action];
    if(!operation||busy)return;
    busy=true;error=null;info='';draw();
@@ -192,9 +180,7 @@ export function createGuestWall({getEventId,accessCode,ensureSession,isOpen=()=>
     const updated=await api(route,'POST',input);
     if(route==='delete'){page='mine';info='Dein Beitrag wurde gelöscht.';await loadOwn();}
     else own=updated;
-    if(action==='confirm-consent')info='Deine Freigabe wurde zurückgezogen.';
-    if(action==='revoke-external')info='Die externe Freigabe wurde zurückgezogen.';
-    if(action==='allow-external'&&page==='permissions')info='Die externe Freigabe ist gespeichert.';
+    if(page==='permissions')info=enabled?'Deine Freigabe ist gespeichert.':'Deine Auswahl wurde geändert.';
    }catch(problem){error=problem;}
    finally{busy=false;draw();body.querySelector('[role=alert],[role=status]')?.focus();}
   }
@@ -205,7 +191,16 @@ export function createGuestWall({getEventId,accessCode,ensureSession,isOpen=()=>
    draft.key=crypto.randomUUID();
   });
   node.addEventListener('change',async event=>{
-   if(!event.target.matches('[data-wall-photo]'))return;
+   const field=event.target;
+   if(['photo-display','photo-external'].includes(field.name)){
+    if(page==='permissions'){await modify(field.name,field.checked);return;}
+    if(field.name==='photo-display')photoChoice.display=field.checked;
+    else photoChoice.external=field.checked;
+    const next=body.querySelector('[data-wall-action="confirm-photo"]');
+    if(next)next.disabled=!photoChoice.display;
+    return;
+   }
+   if(!field.matches('[data-wall-photo]'))return;
    const file=event.target.files?.[0];if(!file)return;
    const savedDraft=draft,status=body.querySelector('[data-wall-photo-status]');
    busy=true;error=null;if(status)status.textContent='Foto wird vorbereitet …';
@@ -231,8 +226,6 @@ export function createGuestWall({getEventId,accessCode,ensureSession,isOpen=()=>
     return;
    }
    if(action==='confirm-delete'&&!await confirm('Beitrag löschen','Der Beitrag verschwindet aus der App und von der Leinwand.'))return;
-   if(action==='confirm-consent'&&!await confirm('Freigabe zurückziehen','Deine bisherigen Beiträge werden für Gäste und auf der Leinwand ausgeblendet.'))return;
-   if(action==='revoke-external'&&!await confirm('Externe Freigabe zurückziehen','Die Freigabe für externe Verwendung endet für deine bisherigen und künftigen Beiträge dieses Abends. Bereits anderswo veröffentlichte Beiträge verschwinden dadurch nicht automatisch.'))return;
    await modify(action);
   });
   node.addEventListener('keydown',event=>{

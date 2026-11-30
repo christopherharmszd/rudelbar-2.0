@@ -1,3 +1,9 @@
+# Begegnungen, Foto-Freigaben und virtuelle Lose · 30. November 2026
+
+**Heute** bietet einen Orientierungstext und eine Auswahl aus den für den Abend verfügbaren Angeboten. Beides lässt sich in Vorlagen und Abenden unter **Inhalte & Ansicht → Heute gestalten** pflegen. **Wünsche & Kontakt** öffnet direkt das Teamformular. **Mein Abend** zeigt aktivierte Begegnungsangebote, das eigene Rudel mit Einladungs- und Gesprächseinstieg und gegebenenfalls gemerkte Angebote. Ein Rudelgespräch nimmt Text und Fotos an. Für Inhalte gilt der Zugriff aktiver Gruppenmitglieder sowie die Aufbewahrungsfrist des Abends. Bestätigte Kontakte bleiben über das Profil erreichbar.
+
+Der Mitteilungseinstieg erscheint nach dem ersten Start mit Namen und nach einem Neustart. Die Foto-Freigabe bündelt beide Entscheidungen in einem Formular. Unter **Datenschutz & Freigaben** lassen sie sich getrennt ändern. Virtuelle Lose erhalten eine beständige Nummer pro Aktion. Gäste sehen ihre Nummer, das Live-Team sieht nach der Ziehung die ausrufbare Gewinnnummer und kann sie groß darstellen. Bereits laufende Aktionen behalten ihre Lose und den gespeicherten Regelstand.
+
 # Website Version 11 · veröffentlicht · 30. November 2026
 
 Die freigegebene Gestaltung ist im Website-Build integriert. Beide Builds lesen ihre veröffentlichten Sanity-Inhalte. Die Website enthält die eigene App-Vorstellung, FAQ-Suche, Chris’ Teamprofil und Martins neue Telefonnummer. Der veröffentlichte Wakendorf-Termin aus der Produktionsredaktion erscheint auf der Startseite. Die Entwurfsauswahl und Zustandssimulation bleiben in der archivierten Vorschau.

@@ -1,5 +1,5 @@
 import {openEncounterSettings} from './encounter-settings.js';
-import {openRaffleSettings} from './raffle-settings.js';
+import {openRaffleSettings} from './raffle-settings.js?v=194-evening';
 import {createSessionApi} from './session-api.js';
 import {createReportingUI} from './reporting-ui.js?v=2';
 import {createResourceSelectionUI} from './resource-selection.js?v=games1';
@@ -166,7 +166,7 @@ function filterButtons(includeDrinks=false){return `<div class="filters" aria-la
 function eventOffersPage(){
  const exp=state.current.experience,categories=state.catalog.categories.filter(c=>!c.archived||['equipment','games','program','menu'].some(k=>exp[k].some(i=>i.categoryId===c.id)));
  const legacy=`<div class="section-head"><div><h2>Was sollen eure Gäste entdecken?</h2><p>Wähle Inhalte und bestimme pro Bereich, ob Bilder und Detailansichten dazugehören.</p></div>${isEditor()?'<a class="btn secondary small" href="#library">Inhalte verwalten →</a>':''}</div>${categories.map(c=>{const source=c.format,key=source==='drinks'?'menu':source,section=exp.sections?.find(g=>g.categoryId===c.id)||{title:c.name,enabled:true,showImages:true,detailsEnabled:true},rows=state.catalog[source].filter(i=>i.categoryId===c.id&&!i.deletedAt&&(!i.archived||exp[key].some(r=>r.id===i.id)));return `<section class="category-section"><div class="section-head"><div><h2>${esc(section.title)}</h2><p>${esc(c.description||c.name)}</p></div>${button('Ansicht einstellen','section-settings','secondary small',`data-id="${c.id}"`)}</div><div class="chips">${chip(section.enabled?'Sichtbar':'Ausgeblendet')}${chip(section.showImages?'Mit Bildern':'Ohne Bilder')}${chip(section.detailsEnabled?'Mit Details':'Kompakt')}</div><div class="offer-grid">${rows.map(item=>eventOfferCard(source,item)).join('')||'<p class="help-copy">Noch keine Inhalte in dieser Kategorie.</p>'}</div></section>`;}).join('')||empty('layout-grid','Was bringt ihr mit?','Lege zuerst Kategorien und Inhalte an.',isEditor()?'<a class="btn" href="#library">Inhalte anlegen</a>':'')}`;
- return menuUI.eventBlock()+selectionUI.page()+(exp.resourceSelection?'<details class="resource-additional spaced"><summary>Zusätzliche Inhalte ohne Stand</summary>'+legacy+'</details>':legacy);
+ return `<section class="summary-card spaced"><h2>Heute in der Gäste-App</h2><p>Begrüßung und hervorgehobene Angebote für diesen Abend.</p>${button('Heute gestalten','today-edit','secondary')}</section>`+menuUI.eventBlock()+selectionUI.page()+(exp.resourceSelection?'<details class="resource-additional spaced"><summary>Zusätzliche Inhalte ohne Stand</summary>'+legacy+'</details>':legacy);
 }
 
 function editSection(id){const exp=state.current.experience,c=state.catalog.categories.find(c=>c.id===id),row=exp.sections?.find(s=>s.categoryId===id)||{id,categoryId:id,title:c.name,enabled:true,showImages:true,detailsEnabled:true};dialog('Bereich für Gäste gestalten',field('title','Überschrift in der Gäste-App',row.title,'required maxlength="100"')+field('position','Position in der Gäste-App',(exp.sections?.findIndex(s=>s.categoryId===id)??-1)+1||1,'type="number" min="1" max="100" required')+[['enabled','Bereich für Gäste anzeigen'],['showImages','Bilder anzeigen'],['detailsEnabled','Detailansichten anbieten']].map(([key,label])=>`<label class="check-line"><input type="checkbox" name="${key}" ${row[key]?'checked':''}>${label}</label>`).join('')+'<p class="help-copy">Ausblenden bewahrt die Auswahl. Verknüpfte Stationen werden ebenfalls ausgeblendet. Die Änderungen gelten erst mit der Freigabe.</p>',async fd=>{const value={...row,title:fd.get('title'),enabled:fd.has('enabled'),showImages:fd.has('showImages'),detailsEnabled:fd.has('detailsEnabled')},sections=exp.sections?.some(s=>s.categoryId===id)?exp.sections.map(s=>s.categoryId===id?value:s):[...(exp.sections||[]),value];const ordered=sections.filter(s=>s.categoryId!==id);ordered.splice(Math.max(0,Math.min(ordered.length,Number(fd.get('position'))-1)),0,value);await saveConfig({...exp,sections:ordered});toast('Ansicht gespeichert.');});
@@ -244,6 +244,22 @@ function editEvent(create=false){
 }
 async function saveDetails(fields){if(state.current.template){const result=await api('/api/abend/templates/'+state.current.template.templateId,'PUT',{revision:state.current.template.revision,teamIds:fields.teamIds});state.current=templateCurrent(result.template);state.templates=(await api('/api/abend/templates')).templates;}else{const result=await api('/api/abend/events/'+state.current.event.eventId+'/details','PUT',{...fields,revision:state.current.event.revision});state.current.event=result.event;state.events=(await api('/api/abend/events')).events;}render();}
 async function saveConfig(next=state.current.experience){if(state.current.plan){const {plan}=await api('/api/abend/venue-plans/'+state.current.plan.planId,'PUT',{revision:state.current.plan.revision,layout:next.map.layout});state.current.plan=plan;state.current.experience.map.layout=plan.layout;state.venuePlans=(await api('/api/abend/venue-plans')).plans;}else if(state.current.template){const result=await api('/api/abend/templates/'+state.current.template.templateId,'PUT',{revision:state.current.template.revision,config:next,teamIds:state.current.event.teamIds});state.current=templateCurrent(result.template);state.templates=(await api('/api/abend/templates')).templates;}else{const result=await api('/api/abend/events/'+state.current.event.eventId,'PUT',next);state.current.experience=result.experience;state.current.resourceReview=result.resourceReview;state.current.event.app.hasDraft=true;}render();}
+function editToday(){
+ const exp=state.current.experience;
+ const legacy=['program','games','equipment'].flatMap(type=>(exp[type]||[]).map(row=>({id:row.id,name:row.name,place:row.place,type,selected:type!=='equipment'||row.showInDiscover===true})));
+ const occurrences=(state.current.resourceReview?.resolution?.occurrences||[]).flatMap(row=>{
+  const type=row.contentKey?.split('/')[0];
+  return ['program','games','equipment'].includes(type)?[{...row,type,selected:type!=='equipment'||row.showInDiscover===true}]:[];
+ });
+ const rows=[...new Map([...legacy,...occurrences].map(row=>[row.id,row])).values()];
+ const selected=new Set(exp.todayOffers||rows.filter(row=>row.selected).map(row=>row.id));
+ const options=rows.map(row=>`<label class="check-line"><input type="checkbox" name="todayOffer" value="${esc(row.id)}" ${selected.has(row.id)?'checked':''}>${esc(row.name)}${row.place?' · '+esc(row.place):''}</label>`).join('');
+ dialog('Heute gestalten',area('todayIntro','Kurze Orientierung für Gäste',exp.todayIntro||'',350)
+  +'<h3>Auf Heute zeigen</h3>'+(options||'<p>Wähle zuerst Angebote für den Abend aus.</p>'),async fd=>{
+   await saveConfig({...exp,todayIntro:fd.get('todayIntro'),...(rows.length?{todayOffers:fd.getAll('todayOffer')}:{} )});
+   toast('Heute gespeichert.');
+ });
+}
 function editWelcome(){const exp=state.current.experience;dialog('Euer erstes Hallo',area('welcomeTitle','Begrüßung',exp.welcomeTitle,160)+area('welcomeText','Nachricht für eure Gäste',exp.welcomeText,1200)+`<label class="check-line"><input type="checkbox" name="help" ${exp.modules.help?.enabled!==false?'checked':''}>Anlaufstelle für Fragen in der App anzeigen</label>`,async fd=>{await saveConfig({...exp,welcomeTitle:fd.get('welcomeTitle'),welcomeText:fd.get('welcomeText'),modules:{...exp.modules,help:{enabled:fd.has('help')}}});toast('Begrüßung gespeichert.');});}
 function editOffer(kind,id){
   const exp=state.current.experience,row=exp[kind].find(r=>r.id===id);if(!row)return;
@@ -365,6 +381,7 @@ root.addEventListener('click',event=>{
   if(action==='delete-person')return deletePerson(id);
   if(action==='restore-person')return restorePerson(id);
   if(action==='edit-person')return editPerson(id);
+  if(action==='today-edit')return editToday();
   if(action==='welcome')return editWelcome();
   if(action==='new-station')return editStation();
   if(action==='edit-station')return editStation(id);

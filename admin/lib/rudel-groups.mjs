@@ -25,6 +25,11 @@ export function createRudelGroups(db,{context, visitor, guestAccess, now=Date.no
  async function summary(person,ctx){
   const time=now();
   const memberships=await rows(`SELECT g.id,g.name,g.admin_id,m.state,m.read_seq,
+   (SELECT json_group_array(name) FROM (
+     SELECT p.display_name AS name FROM rudel_group_members other JOIN guest_participations p ON p.id=other.participant_id
+     JOIN guest_profiles profile ON profile.id=p.profile_id
+     WHERE other.group_id=g.id AND other.state='active' AND m.state='active'
+       AND p.closed_at IS NULL AND profile.closed_at IS NULL ORDER BY other.changed_at,p.id LIMIT 4)) AS members_json,
    (SELECT MAX(msg.seq) FROM rudel_group_messages msg WHERE msg.group_id=g.id AND msg.seq>m.joined_seq AND msg.expires_at>?) AS last_seq
    FROM rudel_group_members m JOIN rudel_groups g ON g.id=m.group_id
    WHERE g.event_id=? AND m.participant_id=? AND m.state IN ('active','pending','denied','removed') ORDER BY m.changed_at DESC,g.id`,
@@ -34,7 +39,7 @@ export function createRudelGroups(db,{context, visitor, guestAccess, now=Date.no
    JOIN guest_profiles profile ON profile.id=p.profile_id
    WHERE g.event_id=? AND g.admin_id=? AND m.state='pending' AND p.closed_at IS NULL AND profile.closed_at IS NULL ORDER BY m.changed_at,p.id`,
    [person.event_id,person.id]):[];
-  return {open:isOpen(ctx),groups:memberships.map(row=>({id:row.id,name:row.name,admin:row.admin_id===person.id,state:row.state,unread:row.state==='active'&&row.last_seq>row.read_seq})),requests};
+  return {open:isOpen(ctx),groups:memberships.map(row=>({id:row.id,name:row.name,admin:row.admin_id===person.id,state:row.state,members:JSON.parse(row.members_json||'[]'),unread:row.state==='active'&&row.last_seq>row.read_seq})),requests};
  }
  async function groupFor(person,groupId){
   const group=await first(`SELECT g.*,m.joined_seq,m.read_seq FROM rudel_groups g JOIN rudel_group_members m ON m.group_id=g.id
@@ -53,7 +58,7 @@ export function createRudelGroups(db,{context, visitor, guestAccess, now=Date.no
   return {id:group.id,name:group.name,admin,open,members:members.map(row=>({...row,admin:row.id===group.admin_id,self:row.id===person.id})),...(admin&&open?{invite:group.invite,...(ctx.event.visibility==='private'&&ctx.release.config.features.rudelInviteAccess===true?{guestCode:ctx.event.accessCode}:{})}:{})};
  }
  async function messages(person,ctx,group,before=Number.MAX_SAFE_INTEGER){
-  const page=await rows(`SELECT msg.seq,msg.name,msg.body,msg.created_at AS createdAt,msg.sender_id=? AS mine
+  const page=await rows(`SELECT msg.seq,msg.name,msg.body,msg.photo_id AS photoId,msg.created_at AS createdAt,msg.sender_id=? AS mine
    FROM rudel_group_messages msg JOIN rudel_group_members viewer ON viewer.group_id=msg.group_id AND viewer.participant_id=? AND viewer.state='active'
    WHERE msg.group_id=? AND msg.expires_at>? AND msg.seq>? AND msg.seq<? ORDER BY msg.seq DESC LIMIT 51`,
    [person.id,person.id,group.id,now(),group.joined_seq,before]);
@@ -127,13 +132,22 @@ export function createRudelGroups(db,{context, visitor, guestAccess, now=Date.no
   }
   if(!isOpen(ctx))fail('Dieses Rudel kann gerade nur gelesen werden.',409);
   if(operation==='send'){
-   const body=text(input.body,2000,true),clientKey=key(input.clientKey);
-   const keep=Math.max(1,Math.min(90,ctx.release.config.communication?.retentionDays||30));
-   await run(`INSERT INTO rudel_group_messages(group_id,sender_id,client_key,name,body,created_at,expires_at)
-    SELECT ?,?,?,?,?,?,? WHERE ${openRelease} AND EXISTS(SELECT 1 FROM rudel_group_members WHERE group_id=? AND participant_id=? AND state='active')
-    ON CONFLICT(group_id,sender_id,client_key) DO NOTHING`,[groupId,person.id,clientKey,person.name,body,time,time+keep*DAY,eventId,groupId,person.id]);
-   const saved=await first('SELECT body FROM rudel_group_messages WHERE group_id=? AND sender_id=? AND client_key=?',[groupId,person.id,clientKey]);
-   if(saved?.body!==body)fail('Die Nachricht konnte mit dieser Anfrage nicht gesendet werden.',409);
+   const photoId=input.photoId?key(input.photoId):'',clientKey=key(input.clientKey);
+   const body=text(input.body??'',2000,!photoId);
+   if(photoId&&photoId!==clientKey)fail('Bitte füge das Foto erneut hinzu.',400);
+   const keep=Math.max(1,Math.min(90,ctx.release.config.communication?.retentionDays||30)),expires=time+keep*DAY;
+   const insert=statement(`INSERT INTO rudel_group_messages(group_id,sender_id,client_key,name,body,created_at,expires_at,photo_id)
+    SELECT ?,?,?,?,?,?,?,? WHERE ${openRelease} AND EXISTS(SELECT 1 FROM rudel_group_members WHERE group_id=? AND participant_id=? AND state='active')${photoId?
+    " AND EXISTS(SELECT 1 FROM rudel_photos WHERE id=? AND group_id=? AND sender_id=? AND ready=1 AND expires_at>?)":''}
+    ON CONFLICT(group_id,sender_id,client_key) DO NOTHING`,[groupId,person.id,clientKey,person.name,body,time,expires,photoId,eventId,groupId,person.id,
+     ...(photoId?[photoId,groupId,person.id,time]:[])]);
+   if(photoId)await db.batch([insert,statement(`UPDATE rudel_photos SET expires_at=(
+    SELECT expires_at FROM rudel_group_messages WHERE photo_id=rudel_photos.id AND sender_id=? AND group_id=?
+   ) WHERE id=? AND EXISTS(SELECT 1 FROM rudel_group_messages WHERE photo_id=rudel_photos.id AND sender_id=? AND group_id=?)`,
+   [person.id,groupId,photoId,person.id,groupId])]);
+   else await insert.run();
+   const saved=await first('SELECT body,photo_id FROM rudel_group_messages WHERE group_id=? AND sender_id=? AND client_key=?',[groupId,person.id,clientKey]);
+   if(saved?.body!==body||saved.photo_id!==photoId)fail('Die Nachricht konnte mit dieser Anfrage nicht gesendet werden.',409);
    return messages(person,ctx,await groupFor(person,groupId));
   }
   if(group.admin_id!==person.id)fail('Nur der Gruppenadmin kann das Rudel verwalten.',403);

@@ -1,6 +1,7 @@
 export {WallFeed} from './lib/wall-feed.mjs';
 export {LiveFeed} from './lib/live-feed.mjs';
 import {trimRudelMessages} from './lib/rudel-groups.mjs';
+import {rudelMediaFetch,trimRudelPhotos} from './lib/rudel-media.mjs';
 import {liveSignalSocket,expireLiveSignals} from './lib/live-signals.mjs';
 import {encounterMediaFetch} from './lib/encounter-api.mjs';
 import {guestWallFetch,wallFor} from './lib/wall-api.mjs';
@@ -27,6 +28,7 @@ export class VisitorContent extends WorkerEntrypoint {
       try{const eventId=url.searchParams.get('abend'),service=createLiveService(this.env,runningContent(this.env)),person=await service.internalVisitor(eventId,request.headers.get('x-rudelbar-guest-token')||'');return liveSignalSocket(this.env,request,{eventId:person.event_id,audience:'guest',viewer:'g:'+person.id,scopes:['g:'+person.id,'p:'+(person.profile_id||person.id)],expiresAt:person.expires_at});}
       catch(error){return Response.json({error:error.status?error.message:'Die Live-Verbindung ist gerade nicht verfügbar.'},{status:error.status||503});}
     }
+    if(url.pathname.startsWith('/api/guest/rudel-media/'))return rudelMediaFetch(request,this.env,runningContent(this.env));
     if(url.pathname.startsWith('/api/guest/encounter-media/'))return encounterMediaFetch(request,this.env,runningContent(this.env));return guestWallFetch(request,this.env,runningContent(this.env));
   }
   async getExperience(input){
@@ -45,4 +47,4 @@ export class VisitorContent extends WorkerEntrypoint {
     }catch(error){return {status:error.status||503,error:error.status?error.message:'Die Nachricht konnte gerade nicht verarbeitet werden.'};}
   }
 }
-export default {fetch(request,env,ctx){return worker.fetch(request,{...env,MAIL_CONNECT:connect},ctx);},async scheduled(event,env,ctx){const client=createContentClient(env);const live=createLiveService(env,runningContent(env));ctx.waitUntil(live.notices.flush());ctx.waitUntil(live.raffles.retention());if(env.RUDELBAR_CONNECTED_SOCIAL==='1'){ctx.waitUntil(live.conversationPush.flush());ctx.waitUntil(live.wallNotices.flush());ctx.waitUntil(live.contextNotices.flush());ctx.waitUntil(live.contactNotices.flush());ctx.waitUntil(live.conversations.retention());ctx.waitUntil(live.socialRetention.run());}if(env.GUEST_MEDIA){const {wall,live:wallLive}=wallFor(env,runningContent(env));ctx.waitUntil(createWallArchive(env,{context:wallLive.internalContext,mayArchive:wall.mayArchive}).retention());}ctx.waitUntil(flushReleaseReceipts(client));ctx.waitUntil(createReporting(env.LIVE_DB).retention());ctx.waitUntil(createProviderMetrics(env).sync());ctx.waitUntil(expireLiveSignals(env));if(env.LIVE_DB&&new Date(event.scheduledTime).getUTCMinutes()===0)ctx.waitUntil(trimRudelMessages(env.LIVE_DB));}};
+export default {fetch(request,env,ctx){return worker.fetch(request,{...env,MAIL_CONNECT:connect},ctx);},async scheduled(event,env,ctx){const client=createContentClient(env);const live=createLiveService(env,runningContent(env));ctx.waitUntil(live.notices.flush());ctx.waitUntil(live.raffles.retention());if(env.RUDELBAR_CONNECTED_SOCIAL==='1'){ctx.waitUntil(live.conversationPush.flush());ctx.waitUntil(live.wallNotices.flush());ctx.waitUntil(live.contextNotices.flush());ctx.waitUntil(live.contactNotices.flush());ctx.waitUntil(live.conversations.retention());ctx.waitUntil(live.socialRetention.run());}if(env.GUEST_MEDIA){const {wall,live:wallLive}=wallFor(env,runningContent(env));ctx.waitUntil(createWallArchive(env,{context:wallLive.internalContext,mayArchive:wall.mayArchive}).retention());}ctx.waitUntil(flushReleaseReceipts(client));ctx.waitUntil(createReporting(env.LIVE_DB).retention());ctx.waitUntil(createProviderMetrics(env).sync());ctx.waitUntil(expireLiveSignals(env));if(env.LIVE_DB&&new Date(event.scheduledTime).getUTCMinutes()===0){ctx.waitUntil(trimRudelMessages(env.LIVE_DB));if(env.GUEST_MEDIA)ctx.waitUntil(trimRudelPhotos(env.LIVE_DB,env.GUEST_MEDIA));}}};

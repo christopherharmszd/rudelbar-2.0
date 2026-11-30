@@ -13,6 +13,11 @@ export function cleanRaffle(input={}){
   const prizes=unique(list(a.prizes||[],20).map(p=>{if(![0,16,18].includes(p.minAge)||typeof p.alcohol!=='boolean')fail('Bitte die Altersregel dieses Preises prüfen.');return {id:id(p.id),name:text(p.name,120),quantity:number(p.quantity,0,5000),minAge:p.minAge,alcohol:p.alcohol,alternativeId:p.alternativeId?id(p.alternativeId):''};}),p=>p.id);
   const value={id:id(a.id),title:text(a.title,120),format:a.format,admission:a.admission,entryScope:a.entryScope||'evening',minAge:a.minAge,publicWinners:a.publicWinners,redeemAfterClose:a.redeemAfterClose,rulesVersion:text(a.rulesVersion||'',100),rules:text(a.rules||'',5000),privacyUrl:text(a.privacyUrl||'',1000),issueProcess:text(a.issueProcess||'',1000),ageCheckPolicy:text(a.ageCheckPolicy||'',1000),noShowPolicy:text(a.noShowPolicy||'',1000),entryLimit:number(a.entryLimit,1,5000),maxAwards:number(a.maxAwards,1,500),claimMinutes:number(a.claimMinutes,1,1440),retentionDays:number(a.retentionDays,1,90),prizes,wheelOutcomes:unique(list(a.wheelOutcomes||[],21).map(id),v=>v),cards:unique(list(a.cards||[],500).map(c=>({id:id(c.id),mark:text(c.mark,80),prizeId:id(c.prizeId)})),c=>c.id)};
   if(value.privacyUrl){let u;try{u=new URL(value.privacyUrl);}catch{fail('Bitte eine gültige Datenschutzadresse angeben.');}if(u.protocol!=='https:'||u.username||u.password)fail('Bitte eine HTTPS-Datenschutzadresse verwenden.');}
+  if(a.presentation){
+   const copy=a.presentation;
+   value.presentation={title:text(copy.title||'',120),intro:text(copy.intro||'',5000),collection:text(copy.collection||'',1000),
+    prizes:Object.fromEntries(prizes.flatMap(prize=>copy.prizes?.[prize.id]?[[prize.id,text(copy.prizes[prize.id],120)]]:[]))};
+  }
   return value;
  }),a=>a.id)};
 }

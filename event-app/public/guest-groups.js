@@ -1,3 +1,4 @@
+import {preparePhoto} from './photo-preview.js';
 import {watchLiveUpdates} from './live-updates.js';
 import {guestAccessError,guestError} from './guest-access.js';
 import {drawQR} from './assets/qr.mjs';
@@ -22,7 +23,12 @@ export function rudelInviteLink({origin,eventId,invite,guestCode}){
 export function createGuestGroups({root,api,ensureSession,navigate,update,esc,icon,enabled,ready,eventId,accessCode,invite,preview}){
  let view='',groupId='',summary=null,detail=null,chat=null,invitation=null;
  let loading=false,busy=false,error=null,info='',requestId=0,summaryWork=null;
- let name='',message='',createKey=crypto.randomUUID(),sendKey=crypto.randomUUID();
+ let name='',message='',createKey=crypto.randomUUID(),sendKey=crypto.randomUUID(),attached=null,attachmentUrl='',preparing=false;
+ const photoPath=(id,photoId)=>'/api/guest/rudel-media/'+encodeURIComponent(id)+'/'+encodeURIComponent(photoId)+'?'+new URLSearchParams({abend:eventId()});
+ function clearAttachment(){
+  if(attachmentUrl)URL.revokeObjectURL(attachmentUrl);
+  attached=null;attachmentUrl='';
+ }
 
  const button=(label,action,attrs='',secondary=false)=>'<button type="button" class="re-btn '+(secondary?'re-btn-secondary':'')+'" '+attrs+' data-rudel="'+action+'">'+label+'</button>';
  const tabButton=(label,action,value='',symbol='users-round')=>'<button type="button" class="re-tile re-rudel-tile" data-action="'+action+'" data-id="'+esc(value)+'"><span class="re-icon">'+icon(symbol)+'</span><span class="re-tile-copy"><strong class="re-tile-title">'+label+'</strong></span>'+icon('arrow-right')+'</button>';
@@ -42,13 +48,16 @@ export function createGuestGroups({root,api,ensureSession,navigate,update,esc,ic
  function unreadCount(){return (summary?.groups.filter(g=>g.unread).length||0)+(summary?.requests.length||0);}
  function entry(){
   if(!enabled())return '';
-  const groups=summary?.groups||[];
-  return '<section class="re-rudel-overview re-section"><h2>Mein Rudel</h2>'
-   +(groups.length?'<div class="re-stack">'+groups.map(group=>active(group)
-    ?tabButton(esc(group.name),'rudel-detail',group.id)
-    :'<p>'+esc(group.name)+' · '+esc(statusText[group.state]||'')+'</p>').join('')+'</div>':'')
-   +(summary?.open===false?'':tabButton('Ein Rudel gründen','rudel-create'))
-   +((view==='evening')?feedback():'')+'</section>';
+  const groups=summary?.groups||[],memberships=groups.filter(active);
+  const cards=memberships.length?memberships.map(group=>'<article class="re-rudel-card">'
+   +tabButton(esc(group.name),'rudel-detail',group.id)
+   +(group.members?.length?'<p class="re-small">'+group.members.map(esc).join(' · ')+'</p>':'')
+   +'<div class="re-rudel-actions">'+(group.admin&&summary?.open!==false?'<button type="button" class="re-btn re-btn-secondary" data-action="rudel-detail" data-id="'+esc(group.id)+'">Einladen</button>':'')
+   +'<button type="button" class="re-btn re-btn-secondary" data-action="rudel-chat" data-id="'+esc(group.id)+'">Gespräch öffnen</button></div></article>').join('')
+   :(summary?.open===false?'':tabButton('Ein Rudel gründen','rudel-create')+'<p class="re-small">Lade deine Leute per Link oder QR-Code ein.</p>');
+  return '<section class="re-rudel-overview re-section"><h2>Mein Rudel</h2><div class="re-stack">'+cards
+   +groups.filter(group=>!active(group)).map(group=>'<p class="re-small">'+esc(group.name)+' · '+esc(statusText[group.state]||'')+'</p>').join('')
+   +'</div>'+((view==='evening')?feedback():'')+'</section>';
  }
  function inbox({matches=()=>true}={}){
   if(!enabled()||!summary)return '';
@@ -74,7 +83,8 @@ export function createGuestGroups({root,api,ensureSession,navigate,update,esc,ic
   const people=d.members.map(m=>'<li><span>'+esc(m.name)+(m.self?' · du':'')+(m.admin?' · Admin':'')+'</span>'
    +(d.admin&&!m.self&&d.open?'<div class="re-rudel-member-actions">'+button('Admin-Rolle übergeben','transfer',goGroup(m.id),true)+button('Entfernen','remove',goGroup(m.id),true)+'</div>':'')+'</li>').join('');
   return title(d.name,tabButton('Zum Rudelgespräch','rudel-chat',d.id)+invitation+'<section class="re-section"><h2>Mitglieder</h2><ul class="re-rudel-members">'+people+'</ul></section>'
-   +(!d.admin?button('Rudel verlassen','leave','',true):''));
+   +(!d.admin?button('Rudel verlassen','leave','',true):'')
+   +(d.open?'<button type="button" class="re-text-link re-game-bookmark" data-action="rudel-create">Weiteres Rudel gründen</button>':''));
  }
  function requestsPage(){
   const items=summary?.requests||[];
@@ -85,12 +95,17 @@ export function createGuestGroups({root,api,ensureSession,navigate,update,esc,ic
  }
  function chatPage(){
   if(!chat)return title('Rudelgespräch',loading?'<p>Gespräch wird geladen …</p>':'','messages','Postfach');
-  const items=chat.messages.map(m=>'<li class="re-rudel-message'+(m.mine?' is-mine':'')+'"><small>'+esc(m.mine?'Du':m.name)+' · '+stamp.format(m.createdAt)+'</small><p>'+esc(m.body)+'</p></li>').join('');
+  const items=chat.messages.map(m=>'<li class="re-rudel-message'+(m.mine?' is-mine':'')+'"><small>'+esc(m.mine?'Du':m.name)+' · '+stamp.format(m.createdAt)+'</small>'+(m.body?'<p>'+esc(m.body)+'</p>':'')
+    +(m.photoId?'<a class="re-rudel-photo" href="'+esc(photoPath(chat.id,m.photoId))+'" target="_blank" rel="noopener"><img src="'+esc(photoPath(chat.id,m.photoId))+'" loading="lazy" alt="Foto aus dem Rudel"></a>':'')+'</li>').join('');
   return title(chat.name,
    '<p class="re-small re-rudel-audience">Für die Mitglieder dieses Rudels.</p>'
    +(chat.more?button('Ältere Nachrichten','older','',true):'')
    +(items?'<ol class="re-rudel-thread">'+items+'</ol>':'<p class="re-lead">Hier könnt ihr euch für den Abend abstimmen.</p>')
-   +(chat.open?'<form class="re-form" data-rudel-form="send"><div class="re-field"><label for="rudel-message">Nachricht</label><textarea id="rudel-message" name="rudelMessage" rows="3" maxlength="2000" required>'+esc(message)+'</textarea></div><button class="re-btn" type="submit">Senden</button></form>':'<p class="re-small">Das Gespräch kann gelesen werden.</p>'),
+   +(chat.open?'<form class="re-form" data-rudel-form="send"><div class="re-field"><label for="rudel-message">Nachricht</label><textarea id="rudel-message" name="rudelMessage" rows="3" maxlength="2000">'+esc(message)+'</textarea></div>'
+    +'<label class="re-rudel-photo-input">Foto hinzufügen<input name="rudelPhoto" type="file" accept="image/jpeg,image/png,image/webp"></label>'
+    +(attachmentUrl?'<img class="re-rudel-photo-preview" src="'+esc(attachmentUrl)+'" alt="Dein ausgewähltes Foto">'+button('Foto entfernen','remove-photo','',true):'')
+    +(preparing?'<p role="status">Foto wird vorbereitet …</p>':'')
+    +'<button class="re-btn re-compact-action" type="submit" '+(preparing?'disabled':'')+'>Senden</button></form>':'<p class="re-small">Das Gespräch kann gelesen werden.</p>'),
    'messages','Postfach');
  }
  function render(){
@@ -164,7 +179,7 @@ export function createGuestGroups({root,api,ensureSession,navigate,update,esc,ic
   const prior=view,priorId=groupId;
   ++requestId;view=next;groupId=id;error=null;info='';loading=false;
   if(next!=='rudel-detail'||priorId!==id)detail=null;
-  if(next!=='rudel-chat'||priorId!==id){chat=null;message='';sendKey=crypto.randomUUID();}
+  if(next!=='rudel-chat'||priorId!==id){chat=null;message='';clearAttachment();preparing=false;sendKey=crypto.randomUUID();}
   if(next==='rudel-invite'&&prior!=='rudel-invite')invitation=null;
   if(!enabled()||preview)return;
   if(next==='rudel-invite'){loading=true;refresh({first:true});return;}
@@ -207,6 +222,7 @@ export function createGuestGroups({root,api,ensureSession,navigate,update,esc,ic
  }
  async function act(action,input={}){
   if(busy||preview)return;
+  if(action==='remove-photo'){clearAttachment();sendKey=crypto.randomUUID();redraw();return;}
   if(['share','qr'].includes(action)){await share(action);return;}
   if(action==='older'&&chat?.more){
    busy=true;const original=chat;
@@ -231,6 +247,11 @@ export function createGuestGroups({root,api,ensureSession,navigate,update,esc,ic
   try{
    await ensureSession();
    if(view!==startView)return;
+   if(action==='send'&&attached){
+    const response=await fetch(photoPath(input.groupId,input.clientKey),{method:'PUT',credentials:'same-origin',headers:{'Content-Type':'image/jpeg'},body:attached});
+    if(!response.ok)throw Object.assign(new Error((await response.json()).error||'Das Foto konnte nicht gesendet werden.'),{status:response.status});
+    input={...input,photoId:input.clientKey};
+   }
    const value=await request(action,input);
    if(view!==startView)return;
    if(action==='create'){
@@ -238,7 +259,7 @@ export function createGuestGroups({root,api,ensureSession,navigate,update,esc,ic
    }
    if(action==='request'){invitation=value;await loadSummary();}
    if(action==='send'){
-    chat={...value,firstRecent:value.messages[0]?.seq||0};message='';sendKey=crypto.randomUUID();
+    chat={...value,firstRecent:value.messages[0]?.seq||0};message='';clearAttachment();sendKey=crypto.randomUUID();
     markRead(chat);
    }
    if(['rotate','transfer'].includes(action)){detail=value;info=action==='rotate'?'Der neue Einladungslink ist bereit.':'Die Admin-Rolle wurde übergeben.';await loadSummary();}
@@ -263,12 +284,27 @@ export function createGuestGroups({root,api,ensureSession,navigate,update,esc,ic
   if(event.target.name==='rudelName'){name=event.target.value;createKey=crypto.randomUUID();}
   if(event.target.name==='rudelMessage'){message=event.target.value;sendKey=crypto.randomUUID();}
  });
+ root.addEventListener('change',async event=>{
+  if(event.target.name!=='rudelPhoto'||!event.target.files?.[0]||preparing||busy)return;
+  const group=groupId,file=event.target.files[0];
+  preparing=true;error=null;redraw();
+  try{
+   const preview=await preparePhoto(file,8);
+   if(view!=='rudel-chat'||groupId!==group)return;
+   clearAttachment();attached=preview;attachmentUrl=URL.createObjectURL(preview);sendKey=crypto.randomUUID();
+  }catch(problem){if(view==='rudel-chat'&&groupId===group)error=problem;}
+  finally{if(view==='rudel-chat'&&groupId===group){preparing=false;redraw();}}
+ });
  root.addEventListener('submit',event=>{
   const form=event.target.closest('[data-rudel-form]');
   if(!form)return;
   event.preventDefault();
   if(busy||!form.reportValidity())return;
   const action=form.dataset.rudelForm;
+  if(action==='send'&&(preparing||!message.trim()&&!attached)){
+   if(!preparing){error=new Error('Schreib eine Nachricht oder häng ein Foto an.');redraw();}
+   return;
+  }
   act(action,action==='create'?{name,clientKey:createKey}:{groupId,body:message,clientKey:sendKey});
  });
  watchLiveUpdates(async()=>{
