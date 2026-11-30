@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Rudelbar · Betriebsdaten</title>
+  <link rel="stylesheet" href="/brand/brand.css">
+  <link rel="stylesheet" href="/abendplan.css">
+  <link rel="stylesheet" href="/backstage.css">
+  <script type="module" src="/betriebsdaten.js"></script>
+</head>
+<body>
+  <main class="login-wrap">
+    <section class="login-card">
+      <a class="back-link" href="/backstage">Zurück zu Backstage</a>
+      <h1>Betriebsdaten</h1>
+      <p>Übernimmt die aktuellen Personen, Partner und Abende aus Sanity in die Datenbank der Gäste-App.</p>
+      <p id="runtime-status" role="status">Status wird geprüft …</p>
+      <p class="dialog-error" id="runtime-error" role="alert" hidden></p>
+      <button class="btn" id="runtime-sync" type="button" disabled>Betriebsdaten synchronisieren</button>
+    </section>
+  </main>
+</body>
+</html>
