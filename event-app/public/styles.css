@@ -73,6 +73,12 @@ h3{font-size:23px;font-weight:700;line-height:1.17;letter-spacing:-.5px}
 .re-pill{display:inline-flex;align-items:center;gap:5px;max-width:100%;padding:5px 9px;border:1px solid var(--rb-line);border-radius:5px;background:var(--rb-gold-tint);color:var(--re-softgold);font-size:12px;line-height:1.4;overflow-wrap:anywhere}
 .re-pills{display:flex;flex-wrap:wrap;gap:7px;margin-top:14px}
 .re-location{display:flex;align-items:center;gap:14px;margin:22px 0;padding:18px 0;border-top:1px solid var(--re-line);border-bottom:1px solid var(--re-line)}
+.re-game-guide{margin-top:20px}
+.re-game-guide h2{font-size:19px;margin-bottom:5px}
+.re-game-guide p{white-space:pre-line;line-height:1.55}
+.re-game-bookmark{display:inline-flex;align-items:center;justify-self:start;gap:7px;width:auto}
+.re-game-bookmark svg{width:17px;height:17px}
+.village-map .vm-stop[aria-current="location"]{outline:3px solid var(--re-gold);outline-offset:3px}
 .re-location>svg{width:25px;height:25px;color:var(--re-gold)}
 .re-location strong{font-family:var(--rb-font-heading);font-size:21px}
 .re-location p{margin-top:4px;color:var(--re-muted);font-size:13px;line-height:1.5}

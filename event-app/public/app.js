@@ -6,8 +6,8 @@
   const icon=name=>`<i data-lucide="${name}" aria-hidden="true"></i>`;
   const button=(label,action,extra='',secondary=false)=>`<button type="button" class="re-btn ${secondary?'re-btn-secondary':''}" data-action="${action}" ${extra}>${label}</button>`;
   const back=()=>`<button type="button" class="re-back" data-action="home">${icon('chevron-left')}Dein Abend</button>`;
-  const heading=(kicker,title,lead='')=>`<div class="re-kicker">${esc(kicker)}</div><h1>${esc(title).replace(/\n/g,'<br>')}</h1>${lead?`<p class="re-lead">${esc(lead)}</p>`:''}`;
-  const locationBox=(place,detail)=>`<div class="re-location">${icon('map-pin')}<div><strong>${esc(place)}</strong><p>${esc(detail)}</p></div></div>`;
+  const heading=(kicker,title,lead='')=>`${kicker?`<div class="re-kicker">${esc(kicker)}</div>`:''}<h1>${esc(title).replace(/\n/g,'<br>')}</h1>${lead?`<p class="re-lead">${esc(lead)}</p>`:''}`;
+  const locationBox=(place,detail)=>`<div class="re-location">${icon('map-pin')}<div><strong>${esc(place)}</strong>${detail?`<p>${esc(detail)}</p>`:''}</div></div>`;
   const tile=(title,detail,ic,action,extra='')=>`<button type="button" class="re-tile" data-action="${action}" ${extra}><span class="re-icon">${icon(ic)}</span><span class="re-tile-copy"><span class="re-tile-title">${esc(title)}</span><span class="re-tile-sub">${esc(detail)}</span></span>${icon('arrow-right')}</button>`;
   let experience=null,state={name:'',saved:[]},view='welcome',selected='',storageKey='';
   let social,raffle,memoryWall,encounters,account,closedEvent=null,appReady=false;
@@ -15,8 +15,8 @@
   const {createGuestMenuCard}=await import(preview?'/abend-preview/guest-menu-card.js?v=1':'/guest-menu-card.js?v=1');
   const menuCard=createGuestMenuCard({esc,icon});
   const hasMenu=()=>experience.menuCard?experience.menuCard.sections.length>0:experience.menu.length>0;
-  const {mountGuestMap}=await import(preview?'/abend-preview/guest-map.js':'/guest-map.js');
-  const {stationInteraction}=await import(preview?'/abend-preview/station-actions.js':'/station-actions.js');
+  const {mountGuestMap}=await import(preview?'/abend-preview/guest-map.js?v=games1':'/guest-map.js?v=games1');
+  const {stationInteraction}=await import(preview?'/abend-preview/station-actions.js?v=games1':'/station-actions.js?v=games1');
   const {resetGuestApp}=await import(preview?'/abend-preview/guest-reset.js':'/guest-reset.js');
   const {createGuestAccount}=await import(preview?'/abend-preview/guest-access.js?v=190-idle1':'/guest-access.js?v=190-idle1');
   const {createGuestLive}=await import(preview?'/abend-preview/guest-live.js?v=190-idle1':'/guest-live.js?v=190-idle1');
@@ -43,7 +43,7 @@
     actions:{details:()=>social.profile(),notifications:()=>live.openNoticeSettings(),analysis:()=>analytics.preferences(),wall:()=>memoryWall.open({mine:true}),encounters:()=>encounters.open(),restart:restartGuest}});
   const games=()=>[...experience.equipment.map(g=>({...g,sourceType:'equipment',icon:g.kind==='kicker'?'goal':'puzzle'})),...experience.games.map(g=>({...g,sourceType:'games',icon:'dices'}))];
   const modules=()=>(experience.program||[]).map(item=>({...item,key:item.id,title:item.name}));
-  const offers=()=>[...games().map(g=>({...g,type:'game',category:g.category||'Gemeinsam spielen'})),...modules().map(m=>({...m,type:'program',icon:m.kind==='dj'?'disc-3':m.kind==='karaoke'?'mic-vocal':'sparkles',category:m.category||'Programm'}))];
+  const offers=()=>[...games().filter(g=>g.sourceType==='games'||g.showInDiscover===true).map(g=>({...g,type:'game',category:g.category||'Gemeinsam spielen'})),...modules().map(m=>({...m,type:'program',icon:m.kind==='dj'?'disc-3':m.kind==='karaoke'?'mic-vocal':'sparkles',category:m.category||'Programm'}))];
   const dateLabel=()=>{const e=experience.event;try{return new Intl.DateTimeFormat('de-DE',{weekday:'long',day:'numeric',month:'long'}).format(new Date(e.date+'T12:00:00'))+' · '+e.time;}catch{return e.date+' · '+e.time;}};
   function save(){if(!storageKey)return;try{localStorage.setItem(storageKey,JSON.stringify(state));}catch{}}
   function icons(){globalThis.lucide?.createIcons({attrs:{width:20,height:20}});}
@@ -59,8 +59,7 @@
   }
   function contactsLink(){return experience?.encounters?.contactsEnabled?`<a class="re-tile re-contacts-link" href="/kontakte.html"><span class="re-icon">${icon('contact-round')}</span><span class="re-tile-copy"><span class="re-tile-title">Meine Kontakte</span><span class="re-tile-sub">Beidseitig bestätigte Begegnungen wiederfinden.</span></span>${icon('arrow-up-right')}</a>`:'';}
   function listHome(){
-    // Keep every published offer reachable, without turning internal equipment into home-page invitations.
-    const publicOffers=offers().filter(item=>item.sourceType!=='equipment');
+    const publicOffers=offers();
     const categories=[...new Set([...(experience.sections||[]).map(s=>s.title),...publicOffers.map(i=>i.category)])].filter(c=>publicOffers.some(i=>i.category===c));
     const choices=categories.map(category=>tile(category,'',publicOffers.find(i=>i.category===category).icon,'activities',`data-id="${esc(category)}"`));
     if(hasMenu())choices.push(tile('Essen & Trinken','','utensils','drinks'));
@@ -80,7 +79,27 @@
   function contentTile(item){return item.detailsEnabled===false?`<article class="re-tile">${item.imageUrl?`<img class="re-content-thumb" src="${esc(item.imageUrl)}" alt="${esc(item.imageAlt||'')}" loading="lazy">`:`<span class="re-icon">${icon(item.icon||'sparkles')}</span>`}<span class="re-tile-copy"><strong class="re-tile-title">${esc(item.name||item.title)}</strong><span class="re-tile-sub">${esc(item.category||'')}</span></span></article>`:tile(item.name||item.title,item.type==='game'?[item.place,item.capacity?'bis zu '+item.capacity+' pro Runde':''].filter(Boolean).join(' · '):[item.time,item.host].filter(Boolean).join(' · '),item.icon,(item.type||item.kind)==='game'?'game':'program',`data-id="${item.id||item.key}"`);}
   function activities(){const all=offers().filter(item=>!selected||item.category===selected);return back()+heading('Das findet vor Ort statt.',selected||'Entdecke Angebote.\nKomm dazu.','Hier findest du, was heute bereitsteht.')+(!selected?joinIn():'')+`<div class="re-stack re-section">${all.map(contentTile).join('')}</div>`+(!selected?'<div class="re-stack re-section">'+(experience.stations?.some(s=>stationInteraction(s,experience)||s.detailsEnabled)?tile('Wünsche & Kontakt','Musik wünschen, mitmachen oder das Team erreichen','messages-square','stations'):'')+(experience.map?tile('Euer Dorfplan','Stände und Angebote vor Ort finden','map','map'):'')+'</div>':'');}
   function saveButton(kind,id){const saved=state.saved.some(s=>s.kind===kind&&s.id===id);return button(saved?`${icon('check')} Für meinen Abend gemerkt`:`${icon('heart')} Für meinen Abend merken`,'bookmark',`data-kind="${kind}" data-id="${id}"`,saved);}
-  function game(){const g=games().find(g=>g.id===selected);if(!g||g.detailsEnabled===false)return activities();return back()+detailPhoto(g)+heading('Gemeinsam vor Ort.',g.name,g.description)+locationBox(g.place||'Am Rudelbar-Wagen',g.host?'Ansprechperson: '+g.host:'Das Rudelbar-Team hilft dir beim Dazukommen.')+`<div class="re-meta">${g.capacity?`<span>Bis zu ${g.capacity} Personen pro Runde</span>`:''}${g.minutes?`<span>Etwa ${g.minutes} Minuten</span>`:''}</div><p class="re-lead">Geh einfach zum Tisch und sag Hallo. ${g.host?esc(g.host):'Das Rudelbar-Team'} hilft dir beim Dazukommen.</p>${stationContact('equipment',g.id)||stationContact('games',g.id)}${saveButton('game',g.id)}<p class="re-small re-section">Deine Merkliste ist persönlich. Einen Platz vereinbart ihr direkt am Tisch.</p>${g.rules?`<details class="re-section"><summary>Kurz erklärt</summary><p class="re-lead">${esc(g.rules)}</p></details>`:''}`;}
+  function gameStand(game){
+    const places=(experience.map?.layout?.booths||[]).flatMap(booth=>{
+      const offer=booth.offers.find(o=>o.id===game.id&&o.type===game.sourceType);
+      return offer?[{booth,offer}]:[];
+    });
+    return places.find(({booth})=>booth.title===game.place)||places[0];
+  }
+  function game(){
+    const g=games().find(g=>g.id===selected);
+    if(!g||g.detailsEnabled===false)return activities();
+    const stand=gameStand(g)?.booth,place=g.place||stand?.title;
+    const saved=state.saved.some(row=>row.kind==='game'&&row.id===g.id);
+    const guide=(label,copy)=>copy?`<section class="re-game-guide"><h2>${label}</h2><p>${esc(copy)}</p></section>`:'';
+    return back()+detailPhoto(g)+heading('',g.name,g.description)
+      +(place?locationBox(place,g.host?'Ansprechperson: '+g.host:''):'')
+      +`<div class="re-meta">${g.capacity?`<span>Bis zu ${g.capacity} Personen pro Runde</span>`:''}${g.minutes?`<span>Etwa ${g.minutes} Minuten</span>`:''}</div>`
+      +guide('Spielmaterial',g.materialNote)+guide('Spielanleitung',g.rules)+guide('Bedienung oder Aufbau',g.setupGuide)
+      +`<div class="re-stack re-section">${stand?button(icon('map-pin')+' '+esc(stand.title)+' auf dem Dorfplan zeigen','map',`data-id="${esc(stand.id)}"`):''}
+        <button type="button" class="re-text-link re-game-bookmark" data-action="bookmark" data-kind="game" data-id="${esc(g.id)}" aria-label="Für meinen Abend merken" aria-pressed="${saved}">${icon(saved?'check':'heart')} ${saved?'Gemerkt':'Merken'}</button></div>`
+      +stationContact(g.sourceType,g.id,{includeMap:false});
+  }
   function program(){const m=modules().find(m=>m.key===selected);if(!m||m.detailsEnabled===false)return activities();return back()+detailPhoto(m)+heading(m.time,m.title,m.description||'Komm dazu und genieße den Abend mit uns.')+locationBox(m.place||'Am Rudelbar-Wagen',m.host?'Ansprechperson: '+m.host:'Sprich einfach das Rudelbar-Team an.')+`<p class="re-lead">${m.kind==='dj'?`Du hast einen Musikwunsch? Sprich ${m.host?esc(m.host):'das Rudelbar-Team'} einfach vor Ort an.`:m.kind==='karaoke'?`Du möchtest etwas singen? Melde dich vor Ort bei ${m.host?esc(m.host):'das Rudelbar-Team'}. Allein oder gemeinsam: Trau dich ruhig.`:`Du möchtest mitmachen oder hast eine Frage? Sprich ${m.host?esc(m.host):'das Rudelbar-Team'} vor Ort an.`}</p>${stationContact('program',m.key)}${saveButton('program',m.key)}`;}
   function evening(){const items=state.saved.map(s=>s.kind==='game'?{...games().find(g=>g.id===s.id),kind:s.kind}: {...modules().find(m=>m.key===s.id),kind:s.kind}).filter(item=>item.id||item.key);return back()+heading('Dein persönlicher Merkzettel.','Darauf freust\ndu dich heute.','Hier findest du die Angebote, die du für dich gemerkt hast.')+`<div class="re-stack re-section">${items.map(item=>tile(item.name||item.title,item.place||item.time,item.icon||'music-2',item.kind==='game'?'game':'program',`data-id="${item.id||item.key}"`)).join('')||'<p class="re-lead">Noch nichts gemerkt? Entdecke, was heute angeboten wird.</p>'}</div><div class="re-section">${button('Den Abend entdecken','home','',true)}</div>${contactsLink()}<button type="button" class="re-btn re-btn-secondary" data-action="profile">Mein Profil</button>`;}
   const safePortrait=url=>/^https:\/\/cdn\.sanity\.io\/images\//.test(url||'')?url:'';
@@ -89,8 +108,8 @@
    const people=experience.team||[],contacts=people.length?people.map(person=>`<div class="re-menu-row re-person-row">${personPortrait(person)}<div><strong>${esc(person.name)}</strong><p class="re-small">${esc([person.role,person.affiliation?.name].filter(Boolean).join(' · '))}</p></div></div>`).join(''):[...games().filter(g=>g.host).map(g=>({name:g.host,detail:[g.name,g.place].filter(Boolean).join(' · ')})),...modules().filter(m=>m.host).map(m=>({name:m.host,detail:[m.title,m.time].filter(Boolean).join(' · ')}))].map(p=>`<div class="re-menu-row"><div><strong>${esc(p.name)}</strong><p class="re-small">${esc(p.detail)}</p></div></div>`).join('');
    return (experience.stations?.some(s=>s.kind==='message')?`<div class="re-section">${tile('Dem Team schreiben','Deine Nachricht kommt direkt an.','messages-square','stations')}</div>`:'')+back()+heading('Das Rudel ist für dich da.','Eine Frage?\nEin Problem?','Du bist alleine hier oder weißt nicht, wo du anfangen sollst? Wir helfen dir beim Ankommen.')+locationBox('Komm zum Rudelbar-Team','Am Wagen, dort wo die Getränke ausgegeben werden.')+`<div class="re-invite re-section"><h3>Ein Hallo reicht.</h3><p>„Ich bin ${esc(state.name)} und würde gern dazukommen.“ Wir zeigen dir, was gerade los ist und wo du mitmachen kannst.</p></div><div class="re-section-head"><h2>Ansprechpersonen heute.</h2></div><div class="re-stack">${contacts}</div>`;
   }
-  function stationContact(type,id){
-    const rows=(experience?.stations||[]).filter(s=>s.offerType===type&&s.offerId===id).flatMap(s=>{const interaction=stationInteraction(s,experience);return interaction?[{station:s,interaction}]:[];});
+  function stationContact(type,id,{includeMap=true}={}){
+    const rows=(experience?.stations||[]).filter(s=>s.offerType===type&&s.offerId===id).flatMap(s=>{const interaction=stationInteraction(s,experience);return interaction&&(includeMap||interaction.action!=='map')?[{station:s,interaction}]:[];});
     return rows.length?'<div class="re-stack re-section re-station-contact">'+rows.map(({station:s,interaction:a})=>'<div>'+button(a.label,a.action,`${a.action==='station'?`data-id="${esc(s.id)}"`:''}${a.mode?` data-mode="${a.mode}"`:''}`)+`<p class="re-small">${esc(s.name)}${a.action==='station'?' · Antwort und Status in deinem Postfach.':''}</p></div>`).join('')+'</div>':'';
   }
   function asset(file){return preview?`/abend-preview/assets/${file}`:`/assets/${file}`;}
@@ -102,8 +121,8 @@
     const pages={welcome,name:namePage,home,overview:listHome,map:mapHome,drinks,activities,game,program,evening,help,stations:()=>live.renderPage('stations'),station:()=>live.renderPage('station',selected),messages:()=>live.renderPage('messages'),conversation:()=>live.renderPage('conversation',selected)};
     screen.innerHTML=(pages[view]||home)()+((signedIn||!experience&&activeEventId)&&!preview?'<button type="button" class="re-text-link re-privacy-control" data-action="privacy">Datenschutz & Freigaben</button>':'');
     const hasInbox=experience&&(experience.stations?.length||experience.encounters?.enabled||experience.wall?.enabled||experience.raffle?.enabled||experience.features?.roundChat);
-    nav.innerHTML=experience?[[experience.map?.asHome?'map':'home',experience.map?.asHome?'map':'house',experience.map?.asHome?'Karte':'Heute'],...(offers().length?[['activities','compass','Entdecken']]:[]),['evening','heart','Mein Abend'],...(hasInbox?[['messages','messages-square','Postfach']]:[]),...(experience.modules.help?.enabled?[['help','hand-heart','Hilfe']]:[])].map(([id,ic,label])=>`<button type="button" data-action="${id}" ${id===view||id==='map'&&view==='home'?'aria-current="page"':''}>${icon(ic)}<span>${label}</span></button>`).join(''):'';
-    root.classList.remove('is-editing');updateProfileEntry();icons();if(root.querySelector('[data-guest-map]')&&experience?.map)mapView=mountGuestMap({root:root.querySelector('[data-guest-map]'),map:experience.map,navigate:go,camera:mapCamera,ensureSession:options=>account.ensure(options),eventId:activeEventId,accessCode,preview,onVisit:id=>analytics.track({type:'stand.opened',refs:{standId:id}}),onAction:e=>analytics.track(e)});save();live.mountNotices();
+    nav.innerHTML=experience?[[experience.map?.asHome?'map':'home',experience.map?.asHome?'map':'house',experience.map?.asHome?'Karte':'Heute'],...(offers().length||experience.map?[['activities','compass','Entdecken']]:[]),['evening','heart','Mein Abend'],...(hasInbox?[['messages','messages-square','Postfach']]:[]),...(experience.modules.help?.enabled?[['help','hand-heart','Hilfe']]:[])].map(([id,ic,label])=>`<button type="button" data-action="${id}" ${id===view||id==='map'&&view==='home'?'aria-current="page"':''}>${icon(ic)}<span>${label}</span></button>`).join(''):'';
+    root.classList.remove('is-editing');updateProfileEntry();icons();if(root.querySelector('[data-guest-map]')&&experience?.map)mapView=mountGuestMap({root:root.querySelector('[data-guest-map]'),map:experience.map,navigate:go,camera:mapCamera,ensureSession:options=>account.ensure(options),eventId:activeEventId,accessCode,preview,onVisit:id=>analytics.track({type:'stand.opened',refs:{standId:id}}),onAction:e=>analytics.track(e)});if(view==='map'&&selected)mapView?.focusBooth(selected);save();live.mountNotices();
   }
   function go(next,id='',push=true){
     if(!experience&&!['messages','conversation'].includes(next))return;
@@ -114,17 +133,21 @@
       if(action?.action==='wall'){memoryWall.open();return;}
       if(action?.action==='raffle'){raffle.open();return;}
     }
+    if(next==='map'&&id)Object.assign(mapCamera,{zoom:1,panX:0,panY:0});
     document.activeElement?.blur?.();view=next;selected=id;
     if(push)history.pushState({view,selected},'',location.href);
     render();window.scrollTo({top:0,behavior:'instant'});
-    screen.querySelector('h1')?.setAttribute('tabindex','-1');screen.querySelector('h1')?.focus({preventScroll:true});live.onEnter(next);analytics.view(next,id);
+    screen.querySelector('h1')?.setAttribute('tabindex','-1');screen.querySelector('h1')?.focus({preventScroll:true});if(next==='map'&&id)mapView?.focusBooth(id,{focus:true});live.onEnter(next);analytics.view(next,id);
   }
   root.addEventListener('click',async event=>{
     const target=event.target.closest('[data-action]');if(!target)return;
     const action=target.dataset.action;
     if(!experience&&!['reload','messages','conversation','privacy','profile','wall-mine','raffle-mine'].includes(action))return;
     if(action==='menu-card-detail'){if(experience.menuCard){menuCard.open(experience.menuCard,target.dataset.id,target);icons();}return;}
-    if(action==='bookmark'){const {kind,id}=target.dataset;state.saved=state.saved.some(s=>s.id===id&&s.kind===kind)?state.saved.filter(s=>s.id!==id||s.kind!==kind):[...state.saved,{kind,id}];save();render();return;}
+    if(action==='bookmark'){const {kind,id}=target.dataset;state.saved=state.saved.some(s=>s.id===id&&s.kind===kind)?state.saved.filter(s=>s.id!==id||s.kind!==kind):[...state.saved,{kind,id}];save();render();
+      screen.querySelector('[data-action="bookmark"]')?.focus({preventScroll:true});
+      return;
+    }
     if(action==='encounters'){await encounters.open({initialMode:target.dataset.mode||''});return;}
     if(action==='raffle'||action==='raffle-mine'){await raffle.open();return;}
     if(action==='wall-mine'){await memoryWall.open({mine:true});return;}

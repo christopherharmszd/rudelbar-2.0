@@ -50,7 +50,8 @@ export function cleanResource(input){
 function values(input={}){
  if(!input||typeof input!=='object'||Array.isArray(input))fail('Ungültige Abweichungen.');
  const result={};
- for(const name of ['name','description','place'])if(Object.hasOwn(input,name))result[name]=text(input[name],name==='description'?1200:name==='place'?160:120,name==='name');
+ for(const name of ['name','description','place','materialNote'])if(Object.hasOwn(input,name))result[name]=text(input[name],name==='description'?1200:name==='place'?160:name==='materialNote'?250:120,name==='name');
+ if(Object.hasOwn(input,'showInDiscover'))result.showInDiscover=boolean(input.showInDiscover);
  for(const name of ['capacity','minutes'])if(Object.hasOwn(input,name))result[name]=integer(input[name],name==='capacity'?1:0,name==='capacity'?30:300);
  return result;
 }
@@ -179,7 +180,7 @@ export function resolveResources(input,sources=[],selection={}){
   const stand=objects.get(offer.from),content=objects.get(offer.to),override=selected.overrides.find(r=>r.occurrenceId===offer.id);
   if(stand.archived||content.archived){issue('archived-resource','Ein ausgewählter Stand oder Inhalt ist archiviert.',[offer.id,offer.from,offer.to]);continue;}
   const value={},provenance={};
-  for(const key of ['name','description','capacity','minutes','place']){
+  for(const key of ['name','description','capacity','minutes','place','materialNote','showInDiscover']){
    const tiers=[{source:content.key,revision:content.revision||'',value:content[key]},...(Object.hasOwn(offer.values,key)?[{source:offer.id,revision:offer.revision,value:offer.values[key]}]:[]),...(override&&Object.hasOwn(override.values,key)?[{source:'evening',value:override.values[key]}]:[])].filter(t=>t.value!==undefined);
    if(tiers.length){value[key]=tiers.at(-1).value;provenance[key]=tiers.map((t,i)=>({...t,effective:i===tiers.length-1}));}
   }

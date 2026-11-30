@@ -18,6 +18,8 @@ export async function compileResourceExperience({base,model,catalog,people,event
   const [type,sourceId]=o.contentKey.split('/'),content=catalog[type==='menu'?'drinks':type].find(r=>r.id===sourceId);
   const alias=await runtimeResourceId('offer',o.id),publicTasks=tasksFor(o).filter(t=>t.publicContact);
   const row={...content,id:alias,_key:alias,sourceId,occurrenceId:o.id,standId:o.standId,name:o.name,description:o.description??content.description,place:o.place||o.standName,hostId:publicTasks.flatMap(t=>t.personIds)[0]||'',...(o.capacity!==undefined?{capacity:o.capacity}:{}),...(o.minutes!==undefined?{minutes:o.minutes}:{})};
+  if(type==='games'||type==='equipment')row.materialNote=o.materialNote||'';
+  if(type==='equipment'&&o.showInDiscover===true)row.showInDiscover=true;
   const stations=[];
   for(const f of o.functions.filter(f=>f.implemented)){
    const stationId=await runtimeResourceId('station',o.id+'/'+f.id),operatorIds=distinct([...o.tasks,...f.tasks].flatMap(t=>t.personIds));

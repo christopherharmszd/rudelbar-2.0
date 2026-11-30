@@ -68,7 +68,10 @@ export function createResourceSelectionUI({state,api,esc,icon,button,field,area,
   const old=selection().overrides.find(r=>r.occurrenceId===id)||{occurrenceId:id,values:{},staffing:[]};
   const tasks=[...o.tasks,...o.functions.flatMap(f=>f.tasks)].filter((t,i,a)=>a.findIndex(x=>x.taskId===t.taskId)===i);
   const people=state.people.filter(p=>!p.archived&&!p.deletedAt);
-  const body='<p>'+esc(o.standName)+' · '+esc(o.name)+'</p>'+(o.capacity?check('inheritCapacity','yes','Plätze aus der Vorgabe übernehmen',!Object.hasOwn(old.values,'capacity'))+field('capacity','Abweichende Plätze',old.values.capacity??o.capacity,'type="number" min="1" max="30" required'):'')+check('inheritDescription','yes','Beschreibung aus der Vorgabe übernehmen',!Object.hasOwn(old.values,'description'))+area('description','Eigene Beschreibung · darf auch leer sein',old.values.description??o.description,1200)+tasks.map(t=>{
+  const kind=o.contentKey.split('/')[0],isActivity=kind==='games'||kind==='equipment';
+  const guestFields=(isActivity?field('materialNote','Wo ist das Spielmaterial? · optional',o.materialNote||'','maxlength="250" placeholder="Nur bei Bedarf, z. B. Ausgabe am Grillzelt"'):'')+
+    (kind==='equipment'?check('showInDiscover','yes','Auch unter „Entdecken“ zeigen',o.showInDiscover===true):'');
+  const body='<p>'+esc(o.standName)+' · '+esc(o.name)+'</p>'+(o.capacity?check('inheritCapacity','yes','Plätze aus der Vorgabe übernehmen',!Object.hasOwn(old.values,'capacity'))+field('capacity','Abweichende Plätze',old.values.capacity??o.capacity,'type="number" min="1" max="30" required'):'')+check('inheritDescription','yes','Beschreibung aus der Vorgabe übernehmen',!Object.hasOwn(old.values,'description'))+area('description','Eigene Beschreibung · darf auch leer sein',old.values.description??o.description,1200)+guestFields+tasks.map(t=>{
    const entry=old.staffing.find(s=>s.taskId===t.taskId),mode=entry?.mode||'inherit';
    return '<fieldset class="resource-staffing"><legend>'+esc(t.name)+'</legend><label class="field"><span>Betreuung</span><select name="mode-'+t.taskId+'" data-task-mode="'+t.taskId+'">'+[['inherit','Standard übernehmen'],['unattended','Bewusst unbetreut'],['assigned','Personen für diese Zusammenstellung wählen']].map(([v,label])=>'<option value="'+v+'" '+(mode===v?'selected':'')+'>'+label+'</option>').join('')+'</select></label><div data-task-people="'+t.taskId+'" '+(mode==='assigned'?'':'hidden')+'>'+people.map(p=>check('people-'+t.taskId,p.personId,p.name,(entry?.personIds||[]).includes(p.personId))).join('')+'</div></fieldset>';
   }).join('')+'<p class="help-copy">Diese Anpassung ändert keine zentralen Inhalte, Aufgaben oder anderen Vorlagen.</p>';
@@ -76,6 +79,8 @@ export function createResourceSelectionUI({state,api,esc,icon,button,field,area,
    const next=structuredClone(selection()),values={};
    if(o.capacity&&!fd.has('inheritCapacity'))values.capacity=Number(fd.get('capacity'));
    if(!fd.has('inheritDescription'))values.description=fd.get('description');
+   if(isActivity&&(Object.hasOwn(old.values,'materialNote')||fd.get('materialNote')!==(o.materialNote||'')))values.materialNote=fd.get('materialNote');
+   if(kind==='equipment'&&(Object.hasOwn(old.values,'showInDiscover')||fd.has('showInDiscover')!==(o.showInDiscover===true)))values.showInDiscover=fd.has('showInDiscover');
    const staffing=tasks.map(t=>{const mode=fd.get('mode-'+t.taskId);return {taskId:t.taskId,mode,personIds:mode==='assigned'?fd.getAll('people-'+t.taskId):[]};});
    next.overrides=next.overrides.filter(r=>r.occurrenceId!==id);
    if(Object.keys(values).length||staffing.some(s=>s.mode!=='inherit'))next.overrides.push({occurrenceId:id,values,staffing});

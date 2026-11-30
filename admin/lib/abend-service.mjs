@@ -83,7 +83,7 @@ export function visitorPayload(config,event,people,partners=[]){
   const resolve=row=>{
     const person=row.hostId?people.find(p=>p.personId===row.hostId&&!p.archived&&!p.deletedAt&&visibleTeamIds.includes(p.personId)):null;
     const {_key,archived,host,...publicRow}=row;
-    if(row.detailsEnabled===false){const {description,rules,hostId,place,time,...compact}=publicRow;return {...compact,host:'',hostId:''};}
+    if(row.detailsEnabled===false){const {description,rules,setupGuide,materialNote,hostId,place,time,...compact}=publicRow;return {...compact,host:'',hostId:''};}
     return {...publicRow,host:person?.name||(!row.hostId?String(host||''):''),hostId:person?.personId||''};
   };
   const payload=publicExperience({...config,_id:'release',enabled:true,eventId:event.eventId},safeEvent);

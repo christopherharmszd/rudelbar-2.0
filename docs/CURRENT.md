@@ -1,3 +1,9 @@
+# Spiele und Ausstattung in der Gäste-App · 30. November 2026
+
+Spiele zeigen den Ort und vorhandene Anleitungen. Der Dorfplan markiert den zugehörigen Stand. Die Merkliste bleibt eine persönliche Funktion.
+
+Ausstattung bleibt am jeweiligen Stand auf dem Dorfplan sichtbar. Unter **Inhalte & Ansicht** lassen sich für den Abend einzelne Ausstattungsangebote zusätzlich unter **Entdecken** anzeigen und Hinweise zur Materialausgabe hinterlegen. Spielanleitung und optionale Bedienung oder Aufbau werden im Eintrag unter **Unser Angebot** gepflegt. Gäste erhalten die Felder über die bestehende Abendfreigabe.
+
 # Papierkorb für Angebote · 30. November 2026
 
 Unter **Unser Angebot → Papierkorb** lassen sich Ausstattung, Spiele, Programmpunkte und bisherige Einzelangebote wiederherstellen oder nach Bestätigung endgültig aus der Angebotsverwaltung löschen. Pausierte Zuordnungen werden dabei gemeinsam mit dem Eintrag entfernt. Bei aktiver Verwendung zeigt Backstage an, welche Zuordnung vor dem Löschen gelöst werden muss. Bereits veröffentlichte Abendfassungen bleiben als Snapshots erhalten.

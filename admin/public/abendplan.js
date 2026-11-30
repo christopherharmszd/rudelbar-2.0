@@ -2,7 +2,7 @@ import {openEncounterSettings} from './encounter-settings.js';
 import {openRaffleSettings} from './raffle-settings.js';
 import {createSessionApi} from './session-api.js';
 import {createReportingUI} from './reporting-ui.js?v=2';
-import {createResourceSelectionUI} from './resource-selection.js?v=menu1';
+import {createResourceSelectionUI} from './resource-selection.js?v=games1';
 import {appTabs} from './app-navigation.js?v=1';
 import {createMapEditor} from './map-editor.js?v=2';
 import {createVenuePlansUI} from './venue-plans-ui.js?v=2';
@@ -10,7 +10,7 @@ import {createMemberWizard} from './member-wizard.js?v=3';
 import {createAccountsUI} from './accounts-ui.js?v=8';
 import {createWebsiteEditor} from './website-editor.js?v=9';
 import {createResourcesUI} from './resources-ui.js?v=3';
-import {createContentWorkspace} from './content-workspace.js?v=trash1';
+import {createContentWorkspace} from './content-workspace.js?v=games1';
 import {createMenuCardsUI} from './menu-cards.js?v=2';
 import {createPlanningUI} from './planning-ui.js?v=3';
 import {chooseImage} from './image-picker.js?v=1';
@@ -244,7 +244,10 @@ function editOffer(kind,id){
   const people=state.people.filter(p=>!p.archived&&state.current.event.teamIds.includes(p.personId));
   const personField=`<label class="field"><span>Ansprechperson · optional</span><select name="hostId"><option value="">Keine persönliche Zuordnung</option>${people.map(p=>`<option value="${p.personId}" ${row.hostId===p.personId?'selected':''}>${esc(p.name)}${p.role?' · '+esc(p.role):''}</option>`).join('')}</select><small>Aus dem Team dieses Abends. Das Rudelbar-Team hilft auch ohne persönliche Zuordnung.</small></label>${!people.length?`<p class="help-copy"><a href="${eventPath('team')}">Zuerst Personen zum Team hinzufügen →</a></p>`:''}`;
   const fields=kind==='menu'?field('price','Preis für diesen Abend (€)',money(row.priceCents),'inputmode="decimal" pattern="[0-9]+([,.][0-9]{1,2})?" required')+`<label class="check-line"><input name="available" type="checkbox" ${row.available!==false?'checked':''}>Heute verfügbar</label>`:field('place','Wo findet man das Angebot?',row.place,'maxlength="160" placeholder="z. B. links neben dem Wagen"')+personField+(kind==='program'?field('time','Wann?',row.time,'maxlength="80" placeholder="z. B. ab 19 Uhr"')+area('description','Beschreibung für diesen Abend',row.description):field('capacity',kind==='equipment'?'Plätze · optional':'Plätze pro Runde',row.capacity??'','type="number" min="1" max="30" '+(kind==='games'?'required':'')));
-  dialog(row.name,fields,async fd=>{let change=kind==='menu'?{priceCents:Math.round(Number(String(fd.get('price')).replace(',','.'))*100),available:fd.has('available')}:{place:fd.get('place'),hostId:fd.get('hostId'),...(kind==='program'?{time:fd.get('time'),description:fd.get('description')}:{capacity:fd.get('capacity')===''?null:Number(fd.get('capacity'))})};await saveConfig({...exp,[kind]:exp[kind].map(r=>r.id===id?{...r,...change}:r)});toast('Details für diesen Abend gespeichert.');});
+  const isActivity=kind==='equipment'||kind==='games';
+  const guestFields=(isActivity?field('materialNote','Wo ist das Spielmaterial? · optional',row.materialNote||'','maxlength="250"'):'')+
+    (kind==='equipment'?`<label class="check-line"><input name="showInDiscover" type="checkbox" ${row.showInDiscover===true?'checked':''}>Auch unter „Entdecken“ zeigen</label>`:'');
+  dialog(row.name,fields+guestFields,async fd=>{let change=kind==='menu'?{priceCents:Math.round(Number(String(fd.get('price')).replace(',','.'))*100),available:fd.has('available')}:{place:fd.get('place'),hostId:fd.get('hostId'),...(kind==='program'?{time:fd.get('time'),description:fd.get('description')}:{capacity:fd.get('capacity')===''?null:Number(fd.get('capacity'))})};if(isActivity)change.materialNote=fd.get('materialNote');if(kind==='equipment')change.showInDiscover=fd.has('showInDiscover');await saveConfig({...exp,[kind]:exp[kind].map(r=>r.id===id?{...r,...change}:r)});toast('Details für diesen Abend gespeichert.');});
 }
 function deleteCatalog(kind,id){
  const item=state.catalog[kind].find(r=>r.id===id);if(!item)return;

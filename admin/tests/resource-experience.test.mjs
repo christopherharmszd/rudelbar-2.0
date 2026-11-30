@@ -121,3 +121,25 @@ test('function-scoped hosted tasks resolve independently and explicit local staf
  input.base.encounters.offers[0].staffingMode='unattended';assert.deepEqual((await compileResourceExperience(input)).config.encounters.offers[0].hostPersonIds,[]);
  assert.equal(input.model.relations.find(r=>r.id==='dance-host').unattended,undefined);
 });
+
+test('activity guides and evening-specific discover and material settings survive publication',async()=>{
+ const input=fixture();
+ input.catalog=cleanCatalog({...input.catalog,
+  games:input.catalog.games.map(row=>({...row,rules:'Spielt reihum.',setupGuide:'Material bereitlegen.'})),
+  equipment:[{id:'table',kind:'table',name:'Spieltisch',capacity:4}]
+ });
+ input.model.relations.push({id:'north-table',kind:'offers',from:'stand/north',to:'equipment/table'},
+  {id:'south-table',kind:'offers',from:'stand/south',to:'equipment/table'});
+ input.base.resourceSelection.overrides=[
+  {occurrenceId:'north-poker',values:{materialNote:'Karten gibt es am Ausschank.'}},
+  {occurrenceId:'north-table',values:{showInDiscover:true}}
+ ];
+ const {config}=await compileResourceExperience(input);
+ const value=visitorPayload(config,{eventId:'evening',teamIds:[],title:'Abend',date:'2027-01-01',venue:'Ort'},people);
+ assert.deepEqual(value.games.map(row=>[row.rules,row.setupGuide,row.materialNote]),[
+  ['Spielt reihum.','Material bereitlegen.','Karten gibt es am Ausschank.'],
+  ['Spielt reihum.','Material bereitlegen.','']
+ ]);
+ assert.deepEqual(value.equipment.map(row=>row.showInDiscover===true),[true,false]);
+ assert.equal(value.map.layout.booths.every(booth=>booth.offers.some(offer=>offer.type==='equipment')),true);
+});

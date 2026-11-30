@@ -29,8 +29,8 @@ const contentFields=row=>({categoryId:row.categoryId?validId(row.categoryId):'',
 
 export function cleanCatalog(input){
   return attachCategories({
-    equipment:unique(array(input.equipment).map(r=>{const id=validId(r.id);if(!['kicker','table','other'].includes(r.kind))fail('Ungültige Ausstattung.');return {_key:id,id,name:text(r.name,100,true),category:text(r.category||'Ausstattung',80,true),kind:r.kind,capacity:r.capacity===null||r.capacity===''?null:integer(r.capacity,1,30),description:text(r.description,800),...contentFields(r),...catalogLifecycle(r)};})),
-    games:unique(array(input.games).map(r=>{const id=validId(r.id);return {_key:id,id,name:text(r.name,100,true),category:text(r.category||'Spiele',80,true),capacity:integer(r.capacity,1,30),minutes:integer(r.minutes,0,300),description:text(r.description,800),rules:text(r.rules,2000),...contentFields(r),...catalogLifecycle(r)};})),
+    equipment:unique(array(input.equipment).map(r=>{const id=validId(r.id);if(!['kicker','table','other'].includes(r.kind))fail('Ungültige Ausstattung.');return {_key:id,id,name:text(r.name,100,true),category:text(r.category||'Ausstattung',80,true),kind:r.kind,capacity:r.capacity===null||r.capacity===''?null:integer(r.capacity,1,30),description:text(r.description,800),rules:text(r.rules,2000),setupGuide:text(r.setupGuide,1200),...contentFields(r),...catalogLifecycle(r)};})),
+    games:unique(array(input.games).map(r=>{const id=validId(r.id);return {_key:id,id,name:text(r.name,100,true),category:text(r.category||'Spiele',80,true),capacity:integer(r.capacity,1,30),minutes:integer(r.minutes,0,300),description:text(r.description,800),rules:text(r.rules,2000),setupGuide:text(r.setupGuide,1200),...contentFields(r),...catalogLifecycle(r)};})),
     program:unique(array(input.program??DEFAULT_CATALOG.program).map(r=>{const id=validId(r.id);if(!['dj','karaoke','other'].includes(r.kind||'other'))fail('Ungültige Angebotsart.');return {_key:id,id,name:text(r.name,100,true),category:text(r.category||'Programm',80,true),kind:r.kind||'other',description:text(r.description,1000),...contentFields(r),...catalogLifecycle(r)};})),
     drinks:unique(array(input.drinks).map(r=>{const id=validId(r.id);return {_key:id,id,name:text(r.name,100,true),category:text(r.category,80,true),unit:text(r.unit,40,true),priceCents:integer(r.priceCents,0,100000),description:text(r.description,1000),...contentFields(r),...catalogLifecycle(r)};}))
   },input.categories);
@@ -51,7 +51,8 @@ export function cleanExperience(input,catalog,eventId,people=[],teamIds=[]){
       if(hostId&&(!people.some(p=>p.personId===hostId&&!p.archived)||!teamIds.includes(hostId)))fail('Bitte eine aktive Person aus dem Team dieses Abends auswählen.');
       if(key==='program')return {...base,_key:id,time:text(row.time,80),place:text(row.place,160),hostId,description:text(row.description??base.description,1000)};
       if(key==='menu')return {...base,_key:id,priceCents:integer(row.priceCents??base.priceCents,0,100000),available:row.available!==false};
-      return {...base,_key:id,capacity:key==='equipment'&&(row.capacity===null||row.capacity==='')?null:integer(row.capacity??base.capacity,1,30),place:text(row.place,160),hostId};
+      return {...base,_key:id,capacity:key==='equipment'&&(row.capacity===null||row.capacity==='')?null:integer(row.capacity??base.capacity,1,30),place:text(row.place,160),hostId,
+        materialNote:text(row.materialNote,250),...(key==='equipment'&&row.showInDiscover===true?{showInDiscover:true}:{})};
     }));
   }
   result.stations=unique(array(stationsFor(input),40).map(row=>{
