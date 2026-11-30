@@ -241,8 +241,8 @@ export function createMenuCardsUI({state,api,esc,button,dialog,render,toast,save
     const products = new Map(library().products.map(product=>[product.id,product]));
     const body = cardId => {
       const card=library().cards.find(row=>row.id===cardId);
-      const overrides=cardId===current?.cardId?current.entries:[];
       if (!card) return '';
+      const overrides=cardId===current?.cardId?current.entries:[];
       return card.sections.map(section=>`<details class="rb-menu-group" open><summary>${esc(section.name)}</summary><div class="rb-menu-body">
         ${section.entries.map(entry=>{
           const product=products.get(entry.productId);

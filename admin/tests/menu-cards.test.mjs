@@ -6,7 +6,7 @@ import {resolveResources} from '../../shared/resources.mjs';
 import {createResources} from '../lib/resources.mjs';
 import {visitorPayload} from '../lib/abend-service.mjs';
 import {menuCardsApi} from '../lib/menu-cards.mjs';
-import {importMenuRows} from '../public/menu-cards.js';
+import {createMenuCardsUI,importMenuRows} from '../public/menu-cards.js';
 import {createGuestMenuCard} from '../../event-app/public/guest-menu-card.js';
 
 const input = [
@@ -98,4 +98,15 @@ test('two individual Kickers can be packed, and the same device cannot be reserv
   assert.deepEqual(resolveResources(model,[],selection).equipment.map(row=>row.name),['Kicker 1','Kicker 2']);
   assert.deepEqual(resolveResources(model,[],{...selection,equipment:selection.equipment.slice(0,1)}).equipment.map(row=>row.name),['Kicker 1']);
   assert.equal(resolveResources(model,[],{...selection,equipment:[...selection.equipment,{...selection.equipment[0],standId:'two'}]}).ok,false);
+});
+
+test('an evening with no assigned card can open the card selector',()=>{
+  const library=fixture(),seen=[];
+  const ui=createMenuCardsUI({
+    state:{menuLibrary:library,current:{experience:defaultExperience('evening')}},
+    esc:value=>String(value),dialog:(...args)=>seen.push(args)
+  });
+  ui.handle('menu-event');
+  assert.equal(seen[0][0],'Karte für den Abend');
+  assert.match(seen[0][1],/Winterkarte/);
 });

@@ -11,7 +11,7 @@ import {createAccountsUI} from './accounts-ui.js?v=8';
 import {createWebsiteEditor} from './website-editor.js?v=9';
 import {createResourcesUI} from './resources-ui.js?v=2';
 import {createContentWorkspace} from './content-workspace.js?v=menu1';
-import {createMenuCardsUI} from './menu-cards.js?v=1';
+import {createMenuCardsUI} from './menu-cards.js?v=2';
 import {createPlanningUI} from './planning-ui.js?v=3';
 import {chooseImage} from './image-picker.js?v=1';
 import {signInPath} from './session-paths.js';
