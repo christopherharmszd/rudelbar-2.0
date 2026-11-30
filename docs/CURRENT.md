@@ -1,3 +1,7 @@
+# Papierkorb für Angebote · 30. November 2026
+
+Unter **Unser Angebot → Papierkorb** lassen sich Ausstattung, Spiele, Programmpunkte und bisherige Einzelangebote wiederherstellen oder nach Bestätigung endgültig aus der Angebotsverwaltung löschen. Pausierte Zuordnungen werden dabei gemeinsam mit dem Eintrag entfernt. Bei aktiver Verwendung zeigt Backstage an, welche Zuordnung vor dem Löschen gelöst werden muss. Bereits veröffentlichte Abendfassungen bleiben als Snapshots erhalten.
+
 # Abrufe in der Gäste-App · 30. November 2026
 
 Abgelaufene Gastzugänge starten keinen periodischen Konfigurationsabruf mehr. Beim Wiederanzeigen des Tabs darf die App die Abenddaten einmal auffrischen. Bei einer 401-Antwort stoppt die App die Meldungsverbindung bis zur nächsten Anmeldung. Eine erfolgreiche Anmeldung verwendet das bereits verifizierte Profil erneut.

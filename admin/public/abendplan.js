@@ -10,7 +10,7 @@ import {createMemberWizard} from './member-wizard.js?v=3';
 import {createAccountsUI} from './accounts-ui.js?v=8';
 import {createWebsiteEditor} from './website-editor.js?v=9';
 import {createResourcesUI} from './resources-ui.js?v=3';
-import {createContentWorkspace} from './content-workspace.js?v=menu1';
+import {createContentWorkspace} from './content-workspace.js?v=trash1';
 import {createMenuCardsUI} from './menu-cards.js?v=2';
 import {createPlanningUI} from './planning-ui.js?v=3';
 import {chooseImage} from './image-picker.js?v=1';
@@ -258,6 +258,14 @@ function restoreCatalog(kind,id){
   state.catalog=(await api('/api/abend/catalog/'+kind+'/'+id+'/restore','POST',{revision:state.catalog.revision})).catalog;state.catalogView='active';state.contentTab='items';render();toast('Inhalt wiederhergestellt.');
  },{saveLabel:'Angebot wiederherstellen'});
 }
+function purgeCatalog(kind,id){
+ const item=state.catalog[kind].find(row=>row.id===id&&row.deletedAt);
+ if(!item)return;
+ dialog('Angebot endgültig löschen',`<p><strong>${esc(item.name)}</strong> endgültig löschen?</p><p>Der Eintrag und seine pausierten Zuordnungen werden entfernt. Diese Aktion kann nicht rückgängig gemacht werden.</p>`,async()=>{
+  state.catalog=(await api('/api/abend/catalog/'+kind+'/'+id+'/purge','POST',{revision:state.catalog.revision})).catalog;
+  render();toast('Angebot endgültig gelöscht.');
+ },{saveLabel:'Endgültig löschen',afterOpen:node=>node.querySelector('[type=submit]').classList.add('danger')});
+}
 const safeProfileImage=url=>/^https:\/\/cdn\.sanity\.io\/images\//.test(url||'')?url:'';
 function affiliationName(person){return person.membershipType==='partner'?(state.partners.find(p=>p.partnerId===person.partnerId)?.name||'Rudelbar-Partner'):'Rudelbar-Team';}
 function profileAvatar(person){
@@ -337,6 +345,7 @@ root.addEventListener('click',event=>{
   if(action==='new-event')return planningUI.start();
   if(action==='event-details')return editEvent(false);
   if(action==='new-offer')return contentUI.edit();
+  if(action==='purge-catalog')return purgeCatalog(kind,id);
   if(action==='restore-catalog')return restoreCatalog(kind,id);
   if(action==='edit-catalog')return contentUI.edit(kind,id);
   if(action==='offer-details')return editOffer(kind,id);

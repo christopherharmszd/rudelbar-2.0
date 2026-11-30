@@ -162,7 +162,14 @@ export function createSanity({ projectId, dataset, token, memoizeReads=false, be
   }
 
   async function commitPrivate(changes){
-    const mutations=changes.map(({type,id,fields,revision})=>revision?{patch:{id:'drafts.'+id,ifRevisionID:revision,set:fields}}:{create:{_id:'drafts.'+id,_type:type,...fields}});
+    const mutations=changes.flatMap(({type,id,fields,revision,remove})=>{
+      const docId='drafts.'+id;
+      if(remove){
+        if(!revision)throw new Error('Zum endgültigen Löschen fehlt der aktuelle Stand.');
+        return [{patch:{id:docId,ifRevisionID:revision,set:{archived:true}}},{delete:{id:docId}}];
+      }
+      return [revision?{patch:{id:docId,ifRevisionID:revision,set:fields}}:{create:{_id:docId,_type:type,...fields}}];
+    });
     await mutate(mutations);
   }
 

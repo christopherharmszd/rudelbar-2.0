@@ -72,7 +72,7 @@ export async function experienceApi(request,env,{client,json,session,authorized,
     if(!input.revision||input.revision!==existing._rev)return json(409,{error:'Der Partner wurde inzwischen geändert. Bitte aktualisieren.'});
     const doc=await client.savePrivate(PARTNER_TYPE,id,cleanPartner(input,id),input.revision);return json(200,{partner:{...strip(doc),revision:doc._rev||''}});
   }
-  const catalogAction=path.match(/^\/api\/abend\/catalog\/(equipment|games|program|drinks)\/([a-z0-9-]+)\/(delete|restore)$/i);
+  const catalogAction=path.match(/^\/api\/abend\/catalog\/(equipment|games|program|drinks)\/([a-z0-9-]+)\/(delete|restore|purge)$/i);
   if(catalogAction&&request.method==='POST')return json(200,await changeCatalogLifecycle(client,user,catalogAction[1],validId(catalogAction[2]),await data(request),catalogAction[3]));
   if(path==='/api/abend/people'){
     if(request.method==='GET'){

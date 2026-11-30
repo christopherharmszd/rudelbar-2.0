@@ -41,3 +41,6 @@
 .rb-menu-order { border-top:1px solid var(--line,#ded8cc); padding-top:.75rem; }
 .rb-menu-event .section-head { margin:0; }
 .rb-menu-event .help-copy { margin-bottom:0; }
+.catalog-trash-row { flex-wrap:wrap; }
+.catalog-trash-row .copy { min-width:6rem; }
+.catalog-trash-row .row-actions { justify-content:flex-start; gap:.45rem; }

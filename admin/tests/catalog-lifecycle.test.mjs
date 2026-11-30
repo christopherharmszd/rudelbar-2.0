@@ -7,6 +7,17 @@ const editor={accountId:'editor',roles:[{role:'editor'}]};
 function setup(){
  const docs=new Map([['drafts.'+CATALOG_ID,{_id:'drafts.'+CATALOG_ID,_type:'rudelAppCatalog',_rev:'initial',...cleanCatalog(DEFAULT_CATALOG)}]]);
  const client={getDocument:async id=>docs.get(id),list:async type=>[...docs.values()].filter(d=>d._type===type),savePrivate:async(type,id,fields,revision)=>{const previous=docs.get('drafts.'+id);if(previous._rev!==revision)throw Object.assign(new Error('Conflict'),{status:409});const next={...previous,...fields,_rev:crypto.randomUUID()};docs.set(next._id,next);return next;}};
+ client.commitPrivate=async changes=>{
+  const staged=new Map(docs);
+  for(const {type,id,revision,fields,remove} of changes){
+   const key='drafts.'+id,previous=staged.get(key);
+   if(revision&&previous?._rev!==revision)throw Object.assign(new Error('Conflict'),{status:409});
+   if(remove)staged.delete(key);
+   else staged.set(key,{...previous,...fields,_id:key,_type:type,_rev:crypto.randomUUID()});
+  }
+  docs.clear();
+  for(const [key,value] of staged)docs.set(key,value);
+ };
  return {docs,client};
 }
 test('individual offers can move to trash and be restored while other categories and products stay unchanged',async()=>{
@@ -28,4 +39,37 @@ test('offers assigned to an existing evening are protected, while archived examp
 test('restricted station roles cannot delete offers and unknown records are not silently accepted',async()=>{
  const s=setup();await assert.rejects(()=>changeCatalogLifecycle(s.client,{accountId:'station',roles:[{role:'station',eventId:'event'}]},'drinks','wasser',{revision:'initial'},'delete'),e=>e.status===403);
  await assert.rejects(()=>changeCatalogLifecycle(s.client,editor,'drinks','missing',{revision:'initial'},'delete'),e=>e.status===404);
+});
+
+test('purging a trashed offer removes its paused links and selections and preserves historical snapshots',async()=>{
+ const s=setup();
+ const trashed=await changeCatalogLifecycle(s.client,editor,'drinks','wasser',{revision:'initial'},'delete');
+ function document(id,type,fields){s.docs.set('drafts.'+id,{_id:'drafts.'+id,_type:type,_rev:'rev-'+id,...fields});}
+ document('link','rudelRelationship',{kind:'offers',id:'old-offer',from:'stand/wagon',to:'menu/wasser',archived:true});
+ document('staff','rudelRelationship',{kind:'requires',id:'old-staff',from:'occurrence/old-offer',to:'task/attendant'});
+ document('other','rudelRelationship',{kind:'offers',id:'other-offer',from:'stand/wagon',to:'menu/schorle'});
+ const selection={standIds:['wagon'],occurrenceIds:['old-offer','other-offer'],overrides:[{occurrenceId:'old-offer'}]};
+ document('template','rudelAppTemplate',{name:'Wagen',config:{menu:[],resourceSelection:selection}});
+ document('evening','rudelAppExperience',{eventId:'evening',resourceSelection:selection});
+ document('release','rudelAppRelease',{eventId:'closed',config:{menu:[{id:'wasser',name:'Wasser'}]}});
+ const result=await changeCatalogLifecycle(s.client,editor,'drinks','wasser',{revision:trashed.catalog.revision},'purge');
+ assert.equal(result.catalog.drinks.find(row=>row.id==='wasser'),undefined);
+ assert.equal(s.docs.has('drafts.link'),false);
+ assert.equal(s.docs.has('drafts.staff'),false);
+ assert.equal(s.docs.has('drafts.other'),true);
+ const remaining=s.docs.get('drafts.template').config.resourceSelection;
+ assert.deepEqual(remaining.occurrenceIds,['other-offer']);
+ assert.deepEqual(remaining.overrides,[]);
+ assert.deepEqual(s.docs.get('drafts.evening').resourceSelection,remaining);
+ assert.equal(s.docs.get('drafts.release').config.menu[0].name,'Wasser');
+});
+
+test('permanent removal requires trash state, a current revision and no active references',async()=>{
+ const s=setup();
+ await assert.rejects(()=>changeCatalogLifecycle(s.client,editor,'equipment','kicker-1',{revision:'initial'},'purge'),{status:409});
+ const trashed=await changeCatalogLifecycle(s.client,editor,'equipment','kicker-1',{revision:'initial'},'delete');
+ s.docs.set('drafts.active-link',{_id:'drafts.active-link',_type:'rudelRelationship',_rev:'live',kind:'offers',id:'active-link',from:'stand/play',to:'equipment/kicker-1'});
+ await assert.rejects(()=>changeCatalogLifecycle(s.client,editor,'equipment','kicker-1',{revision:trashed.catalog.revision},'purge'),error=>error.status===409&&error.message.includes('Zusammenspiel'));
+ await assert.rejects(()=>changeCatalogLifecycle(s.client,editor,'equipment','kicker-1',{revision:'initial'},'purge'),{status:409});
+ assert.ok((await catalogFor(s.client)).equipment.find(row=>row.id==='kicker-1').deletedAt);
 });
