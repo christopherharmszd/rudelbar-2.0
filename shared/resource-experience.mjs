@@ -64,7 +64,7 @@ export async function compileResourceExperience({base,model,catalog,people,event
  config.eventId=eventId;
  config._staffIds=distinct([...allStaff]);
  config._publicContactIds=distinct(base.resourceSelection?[...publicPeople]:teamIds);
- config._resourceSnapshot={schemaVersion:1,resourceRevision:model.revision||'',sourcesVersion,sourceRevisions:resolution.sourceRevisions,encounterStaffing,occurrences:runtime.map(o=>({id:o.id,standId:o.standId,contentKey:o.contentKey,runtimeOfferId:o.runtimeOfferId,functions:o.functions.map(f=>f.id)}))};
+ config._resourceSnapshot={schemaVersion:1,resourceRevision:model.revision||'',sourcesVersion,sourceRevisions:resolution.sourceRevisions,encounterStaffing,...(resolution.selection.equipment?.length?{equipment:resolution.equipment}:{}),occurrences:runtime.map(o=>({id:o.id,standId:o.standId,contentKey:o.contentKey,runtimeOfferId:o.runtimeOfferId,functions:o.functions.map(f=>f.id)}))};
  const selectedCategories=new Set(['equipment','games','program','menu'].flatMap(k=>config[k].map(r=>r.categoryId)));
  for(const cid of selectedCategories)if(!config.sections.some(s=>s.categoryId===cid)){
   const category=catalog.categories.find(c=>c.id===cid);

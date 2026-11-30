@@ -12,6 +12,9 @@
   let experience=null,state={name:'',saved:[]},view='welcome',selected='',storageKey='';
   let social,raffle,memoryWall,encounters,account,closedEvent=null,appReady=false;
   let activeEventId=eventId||'',mapView=null;const mapCamera={zoom:1,panX:0,panY:0};
+  const {createGuestMenuCard}=await import(preview?'/abend-preview/guest-menu-card.js?v=1':'/guest-menu-card.js?v=1');
+  const menuCard=createGuestMenuCard({esc,icon});
+  const hasMenu=()=>experience.menuCard?experience.menuCard.sections.length>0:experience.menu.length>0;
   const {mountGuestMap}=await import(preview?'/abend-preview/guest-map.js':'/guest-map.js');
   const {stationInteraction}=await import(preview?'/abend-preview/station-actions.js':'/station-actions.js');
   const {resetGuestApp}=await import(preview?'/abend-preview/guest-reset.js':'/guest-reset.js');
@@ -60,15 +63,16 @@
     const publicOffers=offers().filter(item=>item.sourceType!=='equipment');
     const categories=[...new Set([...(experience.sections||[]).map(s=>s.title),...publicOffers.map(i=>i.category)])].filter(c=>publicOffers.some(i=>i.category===c));
     const choices=categories.map(category=>tile(category,'',publicOffers.find(i=>i.category===category).icon,'activities',`data-id="${esc(category)}"`));
-    if(experience.menu.length)choices.push(tile('Essen & Trinken','','utensils','drinks'));
+    if(hasMenu())choices.push(tile('Essen & Trinken','','utensils','drinks'));
     if(experience.modules.help?.enabled)choices.push(tile('Willkommensteam finden','','users-round','help'));
     const hasInbox=experience.stations?.length||experience.encounters?.enabled||experience.wall?.enabled||experience.raffle?.enabled||experience.features?.roundChat;
-    const primary=offers().length||experience.encounters?.enabled||experience.wall?.enabled||experience.raffle?.enabled||experience.map||experience.stations?.some(s=>stationInteraction(s,experience)||s.detailsEnabled)?'activities':experience.modules.help?.enabled?'help':experience.menu.length?'drinks':hasInbox?'messages':'';
+    const primary=offers().length||experience.encounters?.enabled||experience.wall?.enabled||experience.raffle?.enabled||experience.map||experience.stations?.some(s=>stationInteraction(s,experience)||s.detailsEnabled)?'activities':experience.modules.help?.enabled?'help':hasMenu()?'drinks':hasInbox?'messages':'';
     return `<header class="re-home-welcome">${arrivalHeading(`Moin, ${state.name}.`)}<p class="re-arrival-lead">Das ist heute los.</p></header>`+(primary?`<section class="re-home-invitation"><h2>Gemeinsam etwas machen</h2><p>Komm dazu und genieße den Abend mit uns.</p>${button('Entdecken',primary)}</section>`:'')+`<section class="re-home-rows" aria-label="Dein Abend">${choices.join('')}</section>`+(hasInbox?`<section class="re-home-inbox">${tile('Postfach','Mitteilungen einrichten','mail','messages')}</section>`:'');
   }
   function home(){return experience.map?.asHome?mapHome():listHome();}
   function mapHome(){return `<div class="vm-map-intro"><div><div class="re-kicker">Moin, ${esc(state.name)}.</div><h1>${esc(experience.map?.title||'Entdecke euren Abend.')}</h1><p>Ein Platz. Viele Möglichkeiten.</p></div></div><div class="re-notice-banner" data-notice-banner></div><div data-guest-map></div><button class="vm-list-switch" type="button" data-action="overview">Alle Angebote als Liste ansehen →</button>${experience.encounters?.enabled?'<div class="re-section">'+tile('Finde dein Rudel','Gute Leute. Gute Begegnungen.','users-round','encounters')+'</div>':''}${experience.raffle?.enabled?'<div class="re-section">'+tile('Euer Glücksmoment','Freiwillig mitmachen und Gewinne abholen','gift','raffle')+'</div>':''}${experience.wall?.enabled?'<div class="re-section">'+tile('Eure Memory Wall','Fotos und Grüße aus eurem Abend','images','wall')+'</div>':''}`;}
   function drinks(){
+    if(experience.menuCard)return back()+menuCard.render(experience.menuCard);
     const groups=[...new Set([...(experience.sections||[]).map(s=>s.title),...experience.menu.map(d=>d.category)])].filter(c=>experience.menu.some(i=>i.category===c)),currency=new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR'});
     return back()+heading('Am Rudelbar-Wagen.','Was darf’s\nfür dich sein?','Speisen, Getränke und mehr für diesen Abend.')+groups.map(category=>`<div class="re-section-head"><h2>${esc(category)}</h2></div>${experience.menu.filter(d=>d.category===category).map(d=>`<div class="re-menu-row ${d.available===false?'is-unavailable':''}">${d.imageUrl?`<img class="re-drink-image" src="${esc(d.imageUrl)}" alt="${esc(d.name)}" width="64" height="64" loading="lazy">`:''}<div class="re-menu-copy"><strong>${esc(d.name)}</strong><p class="re-small">${esc(d.unit)}${d.available===false?' · Gerade ausverkauft':''}</p>${d.detailsEnabled!==false&&(d.description||d.imageUrl)?`<details class="re-menu-details"><summary>Mehr erfahren</summary>${d.description?`<p>${esc(d.description)}</p>`:''}${d.imageUrl?`<img class="re-detail-photo" src="${esc(d.imageUrl)}" alt="${esc(d.imageAlt||d.name)}">`:''}</details>`:''}</div><span class="re-price">${esc(currency.format(d.priceCents/100))}</span></div>`).join('')}`).join('')+locationBox('Bestellen direkt am Wagen','Das Team freut sich auf dein persönliches Hallo.');
   }
@@ -119,6 +123,7 @@
     const target=event.target.closest('[data-action]');if(!target)return;
     const action=target.dataset.action;
     if(!experience&&!['reload','messages','conversation','privacy','profile','wall-mine','raffle-mine'].includes(action))return;
+    if(action==='menu-card-detail'){if(experience.menuCard){menuCard.open(experience.menuCard,target.dataset.id,target);icons();}return;}
     if(action==='bookmark'){const {kind,id}=target.dataset;state.saved=state.saved.some(s=>s.id===id&&s.kind===kind)?state.saved.filter(s=>s.id!==id||s.kind!==kind):[...state.saved,{kind,id}];save();render();return;}
     if(action==='encounters'){await encounters.open({initialMode:target.dataset.mode||''});return;}
     if(action==='raffle'||action==='raffle-mine'){await raffle.open();return;}

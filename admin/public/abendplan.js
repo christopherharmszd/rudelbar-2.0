@@ -2,7 +2,7 @@ import {openEncounterSettings} from './encounter-settings.js';
 import {openRaffleSettings} from './raffle-settings.js';
 import {createSessionApi} from './session-api.js';
 import {createReportingUI} from './reporting-ui.js?v=2';
-import {createResourceSelectionUI} from './resource-selection.js?v=2';
+import {createResourceSelectionUI} from './resource-selection.js?v=menu1';
 import {appTabs} from './app-navigation.js?v=1';
 import {createMapEditor} from './map-editor.js?v=2';
 import {createVenuePlansUI} from './venue-plans-ui.js?v=2';
@@ -10,7 +10,8 @@ import {createMemberWizard} from './member-wizard.js?v=3';
 import {createAccountsUI} from './accounts-ui.js?v=8';
 import {createWebsiteEditor} from './website-editor.js?v=9';
 import {createResourcesUI} from './resources-ui.js?v=2';
-import {createContentWorkspace} from './content-workspace.js?v=2';
+import {createContentWorkspace} from './content-workspace.js?v=menu1';
+import {createMenuCardsUI} from './menu-cards.js?v=1';
 import {createPlanningUI} from './planning-ui.js?v=3';
 import {chooseImage} from './image-picker.js?v=1';
 import {signInPath} from './session-paths.js';
@@ -45,7 +46,8 @@ const accountsUI=createAccountsUI({state,api,esc,icon,button,chip,field,dialog,t
 const memberWizard=createMemberWizard({state,api,esc,icon,field,dialog,toast,icons,isAdmin,onSaved:async()=>{await loadData();render();},onConfigureMail:callback=>accountsUI.mailSettings(callback)});
 const venueUI=createVenuePlansUI({state,api,esc,button,field,area,dialog,toast,reload:loadData,render});
 const resourceUI=createResourcesUI({state,api,esc,icon,button,field,area,dialog,toast,render});
-const contentUI=createContentWorkspace({state,api,resourceUI,esc,icon,button,field,area,dialog,toast,render,icons,onSaved:async()=>{await loadData();render();},onDelete:deleteCatalog,onRestore:restoreCatalog});
+const menuUI=createMenuCardsUI({state,api,esc,button,dialog,render,toast,save:saveConfig,icons,isEditor});
+const contentUI=createContentWorkspace({state,api,resourceUI,menuUI,esc,icon,button,field,area,dialog,toast,render,icons,onSaved:async()=>{await loadData();render();},onDelete:deleteCatalog,onRestore:restoreCatalog});
 const selectionUI=createResourceSelectionUI({state,api,esc,icon,button,field,area,dialog,toast,save:saveConfig,loadResources:()=>resourceUI.load(),isEditor:()=>isEditor()||!state.current?.template&&state.current?.event?.canManage!==false,eventPath});
 const planningUI=createPlanningUI({state,api,esc,icon,field,area,button,dialog,toast,render,onSaved:async()=>{await loadData();render();},onCurrentSaved:async()=>{await loadData();await loadCurrent(state.current.event.eventId,undefined,!!state.current.template);render();},ensureSaved:()=>saveConfig(),editDetails:()=>editEvent(false)});
 async function loadData(){
@@ -79,11 +81,12 @@ async function route(){
   if(integrated&&state.current?.event&&!state.current.template&&!state.current.plan)sessionStorage.setItem('rudelbar:backstage:event',state.current.event.eventId);
   if(state.page==='accounts'){if(!isAdmin())state.page='events';else await accountsUI.load();}
   if(['library','people','templates','pictures','team','venueplans'].includes(state.page)&&!isEditor())state.page='events';
-  if(state.page==='library'){state.contentTab=['items','categories','trash','stands','tasks','stock','relationships'].includes(parts[1])?parts[1]:'items';if(['stands','tasks','stock','relationships'].includes(state.contentTab))await resourceUI.load();}
+  if(state.page==='library'){state.contentTab=['items','cards','categories','trash','stands','tasks','stock','relationships'].includes(parts[1])?parts[1]:'items';if(['stands','tasks','stock','relationships'].includes(state.contentTab))await resourceUI.load();if(state.contentTab==='cards')await Promise.all([menuUI.load(),resourceUI.load()]);}
   if(state.page==='reports'){if(!hasReportAccess())state.page='denied';else await reportingUI.load(parts[1]);}
   if(state.page==='pictures'){state.pictureScope=parts[1]==='website'?'website':'app';await contentUI.loadPictures();}
   if(['team','people','accounts'].includes(state.page)){state.teamTab=state.page==='accounts'?'accounts':state.page==='people'?'people':parts[1]||'people';if(!['people','partners','accounts','roles','settings'].includes(state.teamTab)||!isAdmin()&&['accounts','roles','settings'].includes(state.teamTab))state.teamTab='people';if(state.teamTab==='accounts'&&isAdmin())await accountsUI.load();state.page='team';}
   if((isEditor()&&state.page==='venueplan'||state.page==='event'&&['offers','map'].includes(state.tab)))await resourceUI.load();
+  if(state.page==='event'&&['offers','drinks'].includes(state.tab))await menuUI.load(state.current.template?'':state.current.event.eventId);
   if(version!==routeVersion)return;lastRoute=requested;render();window.scrollTo({top:0,behavior:'instant'});
 }
 function navLinks(){return [['events','calendar-days','Abende'],...(isEditor()?[['library','layout-grid','Inhalte'],['people','users-round','Personen']]:[]),['live','radio','Live'],...(isAdmin()?[['accounts','user-round-cog','Benutzer']]:[])].map(([page,ic,label])=>`<a href="#${page}" ${state.page===page||(page==='events'&&state.page==='event')?'aria-current="page"':''}>${icon(ic)}<span>${label}</span></a>`).join('');}
@@ -163,7 +166,7 @@ function filterButtons(includeDrinks=false){return `<div class="filters" aria-la
 function eventOffersPage(){
  const exp=state.current.experience,categories=state.catalog.categories.filter(c=>!c.archived||['equipment','games','program','menu'].some(k=>exp[k].some(i=>i.categoryId===c.id)));
  const legacy=`<div class="section-head"><div><h2>Was sollen eure Gäste entdecken?</h2><p>Wähle Inhalte und bestimme pro Bereich, ob Bilder und Detailansichten dazugehören.</p></div>${isEditor()?'<a class="btn secondary small" href="#library">Inhalte verwalten →</a>':''}</div>${categories.map(c=>{const source=c.format,key=source==='drinks'?'menu':source,section=exp.sections?.find(g=>g.categoryId===c.id)||{title:c.name,enabled:true,showImages:true,detailsEnabled:true},rows=state.catalog[source].filter(i=>i.categoryId===c.id&&!i.deletedAt&&(!i.archived||exp[key].some(r=>r.id===i.id)));return `<section class="category-section"><div class="section-head"><div><h2>${esc(section.title)}</h2><p>${esc(c.description||c.name)}</p></div>${button('Ansicht einstellen','section-settings','secondary small',`data-id="${c.id}"`)}</div><div class="chips">${chip(section.enabled?'Sichtbar':'Ausgeblendet')}${chip(section.showImages?'Mit Bildern':'Ohne Bilder')}${chip(section.detailsEnabled?'Mit Details':'Kompakt')}</div><div class="offer-grid">${rows.map(item=>eventOfferCard(source,item)).join('')||'<p class="help-copy">Noch keine Inhalte in dieser Kategorie.</p>'}</div></section>`;}).join('')||empty('layout-grid','Was bringt ihr mit?','Lege zuerst Kategorien und Inhalte an.',isEditor()?'<a class="btn" href="#library">Inhalte anlegen</a>':'')}`;
- return selectionUI.page()+(exp.resourceSelection?'<details class="resource-additional spaced"><summary>Zusätzliche Inhalte ohne Stand</summary>'+legacy+'</details>':legacy);
+ return menuUI.eventBlock()+selectionUI.page()+(exp.resourceSelection?'<details class="resource-additional spaced"><summary>Zusätzliche Inhalte ohne Stand</summary>'+legacy+'</details>':legacy);
 }
 
 function editSection(id){const exp=state.current.experience,c=state.catalog.categories.find(c=>c.id===id),row=exp.sections?.find(s=>s.categoryId===id)||{id,categoryId:id,title:c.name,enabled:true,showImages:true,detailsEnabled:true};dialog('Bereich für Gäste gestalten',field('title','Überschrift in der Gäste-App',row.title,'required maxlength="100"')+field('position','Position in der Gäste-App',(exp.sections?.findIndex(s=>s.categoryId===id)??-1)+1||1,'type="number" min="1" max="100" required')+[['enabled','Bereich für Gäste anzeigen'],['showImages','Bilder anzeigen'],['detailsEnabled','Detailansichten anbieten']].map(([key,label])=>`<label class="check-line"><input type="checkbox" name="${key}" ${row[key]?'checked':''}>${label}</label>`).join('')+'<p class="help-copy">Ausblenden bewahrt die Auswahl. Verknüpfte Stationen werden ebenfalls ausgeblendet. Die Änderungen gelten erst mit der Freigabe.</p>',async fd=>{const value={...row,title:fd.get('title'),enabled:fd.has('enabled'),showImages:fd.has('showImages'),detailsEnabled:fd.has('detailsEnabled')},sections=exp.sections?.some(s=>s.categoryId===id)?exp.sections.map(s=>s.categoryId===id?value:s):[...(exp.sections||[]),value];const ordered=sections.filter(s=>s.categoryId!==id);ordered.splice(Math.max(0,Math.min(ordered.length,Number(fd.get('position'))-1)),0,value);await saveConfig({...exp,sections:ordered});toast('Ansicht gespeichert.');});
@@ -306,6 +309,7 @@ root.addEventListener('click',event=>{
   const {action,kind,id}=node.dataset;
   if(action==='venue-plan-new')return venueUI.edit();
   if(action==='venue-plan-edit'){if(mapEditor?.dirty)return toast('Speichere zuerst die Gestaltung, bevor du die Angaben änderst.');return venueUI.edit(id);}
+  if(action?.startsWith('menu-'))return menuUI.handle(action,id);
   if(action?.startsWith('selection-'))return selectionUI.handle(action,node).catch(e=>toast(e.message,true));
   if(action==='qr-link'){
    const {event,experience,resourceReview}=state.current,booths=(experience.map?.enabled?experience.map.layout.booths:[]).filter(b=>b.visible!==false);

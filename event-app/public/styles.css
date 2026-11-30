@@ -242,3 +242,30 @@ noscript{display:block;padding:24px}
 @media(hover:hover){.re-arrival .re-home-rows .re-tile:hover,.re-arrival .re-home-inbox .re-tile:hover{background:var(--rb-surface)}}
 @media(min-width:720px){.re-arrival .re-header-inner{min-height:164px;padding-block:26px}.re-arrival .re-brand img{width:144px;height:144px}.re-arrival .re-header-actions{top:36px;right:28px}.re-arrival .re-profile-entry{flex-direction:row;gap:7px;font-size:16px}.re-arrival .re-screen{padding:32px 32px 48px}.re-arrival[data-view="welcome"] .re-screen{max-width:960px;padding-top:20px}.re-arrival .re-welcome{display:grid;grid-template-columns:1.1fr 1fr;align-items:center;gap:40px}.re-arrival .re-photo{aspect-ratio:1.15;border-radius:4px}.re-arrival-name{padding-top:24px}.re-arrival-name .re-form{margin-top:52px}.re-arrival-name .re-form>.re-btn{margin-top:28px}}
 @media(max-width:359px){.re-arrival .re-screen{padding-left:20px;padding-right:20px}.re-arrival .re-header-actions{right:10px}.re-arrival .re-brand img{width:116px;height:116px}.re-arrival .re-header-inner{min-height:144px}.re-arrival .re-profile-entry{min-width:48px;font-size:11px}.re-arrival .re-arrival-lead{font-size:19px}.re-arrival .re-tile-title{font-size:19px}.re-arrival .re-welcome{gap:22px}}
+
+.re-card-menu { display:grid; gap:1.25rem; }
+.re-card-menu h1 { margin:0; }
+.re-card-section h2 { margin:0; padding-bottom:.4rem; border-bottom:2px solid var(--rb-gold,#f1ba28); }
+.re-card-entries { margin:0; padding:0; list-style:none; }
+.re-card-entry { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,auto) 1rem; gap:.5rem; align-items:center; width:100%; min-height:54px; border:0; border-bottom:1px solid var(--rb-line,#d9d1c3); padding:.75rem 0; background:transparent; color:inherit; text-align:left; font:inherit; cursor:pointer; }
+.re-card-entry > svg { width:1rem; }
+.re-card-item { display:grid; gap:.15rem; }
+.re-card-item small,.re-card-note { font-size:.875rem; }
+.re-card-variants { display:grid; gap:.3rem; }
+.re-card-variant { display:flex; align-items:baseline; justify-content:space-between; gap:.55rem; font-size:.875rem; }
+.re-card-variant strong { font-variant-numeric:tabular-nums; white-space:nowrap; }
+.re-card-note { margin:.55rem 0 0; }
+.re-card-deposit { display:flex; justify-content:space-between; gap:1rem; margin:0; padding:.8rem 1rem; border:1px solid var(--rb-gold,#f1ba28); border-radius:.5rem; }
+.re-card-sheet .vm-sheet-head p { margin:.25rem 0 0; }
+.re-card-sheet .vm-sheet-body { display:grid; gap:.9rem; }
+.re-card-sheet .vm-sheet-body > * { margin:0; }
+.re-card-sheet .re-card-variant { border-bottom:1px solid var(--rb-line,#d9d1c3); padding-bottom:.35rem; font-size:1rem; }
+.re-card-facts { display:grid; gap:.65rem; }
+.re-card-facts dt { font-weight:700; }
+.re-card-facts dd { margin:.15rem 0 0; white-space:pre-line; }
+.re-card-story p { white-space:pre-line; }
+@media (max-width:370px) {
+  .re-card-entry { grid-template-columns:minmax(0,1fr) 1rem; }
+  .re-card-entry .re-card-variants { grid-row:2; }
+  .re-card-entry > svg { grid-column:2; grid-row:1 / span 2; }
+}

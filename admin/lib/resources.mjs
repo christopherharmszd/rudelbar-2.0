@@ -1,3 +1,5 @@
+import {compileMenuCard} from '../../shared/menu-card.mjs';
+import {menuLibraryFor} from './menu-cards.mjs';
 import {exportResourcesCsv,previewResourcesImport} from '../../shared/resources-csv.mjs';
 import {revisionToken} from './evening-review.mjs';
 import {cleanResources,resolveResources,sourceObjects,resourceKey,RESOURCE_VERSION,RESOURCE_STATE_ID,resourceSourcesVersion} from '../../shared/resources.mjs';
@@ -27,9 +29,22 @@ export function createResources(client){
  }
  async function load(){return (await read()).resources;}
  async function compile(base,event){
-  if(!base.resourceSelection&&!base.encounters?.enabled)return compileResourceExperience({base,eventId:event.eventId,teamIds:event.teamIds||[]});
-  const {resources,catalog,people}=await read();
-  return compileResourceExperience({base,model:resources,catalog,people,eventId:event.eventId,teamIds:event.teamIds||[],sourcesVersion:resources.sourcesVersion});
+  const usesResources=!!(base.resourceSelection||base.encounters?.enabled);
+  const [source,library]=await Promise.all([
+   usesResources?read():null,
+   base.menuCardSelection?.cardId?menuLibraryFor(client):null
+  ]);
+  const result=await compileResourceExperience({base,model:source?.resources,catalog:source?.catalog,people:source?.people,eventId:event.eventId,teamIds:event.teamIds||[],sourcesVersion:source?.resources.sourcesVersion});
+  if(library){
+   const selected=new Set(result.resolution?.selection.standIds||[]);
+   const stands=(source?.resources.nodes||[]).filter(node=>node.kind==='stand'&&!node.archived&&selected.has(node.id));
+   const menu=compileMenuCard(library,base.menuCardSelection,stands);
+   result.config.menuCard=menu.card;
+   result.config._menuCardRevision=library.revision;
+   result.issues.push(...menu.issues);
+   result.ok=result.issues.length===0;
+  }
+  return result;
  }
  async function describe(base,event){
   try{

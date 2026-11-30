@@ -2,6 +2,7 @@ import {cleanRaffle} from './raffle.mjs';
 import {cleanEncounters} from './encounters.mjs';
 import {WALL_DEFAULTS,cleanWall} from './wall.mjs';
 import {emptyMap,cleanMap,pruneMapPeople} from './village-map.mjs';
+import {cleanMenuSelection} from './menu-card.mjs';
 import {cleanResourceSelection} from './resources.mjs';
 import {attachCategories,sectionsFor,categoryId} from './content-model.mjs';
 export {sectionsFor} from './content-model.mjs';
@@ -77,6 +78,7 @@ export function cleanExperience(input,catalog,eventId,people=[],teamIds=[]){
   for(const cid of selectedCategories)if(!result.sections.some(s=>s.categoryId===cid)){const category=catalog.categories.find(c=>c.id===cid);result.sections.push({id:cid,categoryId:cid,title:category.name,enabled:!category.archived,showImages:true,detailsEnabled:true});}
   result.map=cleanMap(input.map,result,people,teamIds);
   if(input.resourceSelection!=null)result.resourceSelection=cleanResourceSelection(input.resourceSelection);
+  if(input.menuCardSelection!==undefined)result.menuCardSelection=cleanMenuSelection(input.menuCardSelection);
   return result;
 }
 

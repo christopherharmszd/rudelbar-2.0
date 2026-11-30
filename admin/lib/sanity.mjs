@@ -149,7 +149,7 @@ export function createSanity({ projectId, dataset, token, memoizeReads=false, be
   }
 
   async function imageUsage(assetId,url){
-    const query=encodeURIComponent('*[_type != "sanity.imageAsset" && (references($id) || avatarUrl==$url || logoUrl==$url || photoUrl==$url || count(equipment[imageUrl==$url])>0 || count(games[imageUrl==$url])>0 || count(program[imageUrl==$url])>0 || count(drinks[imageUrl==$url])>0 || count(stations[imageUrl==$url])>0 || count(config.equipment[imageUrl==$url])>0 || count(config.games[imageUrl==$url])>0 || count(config.program[imageUrl==$url])>0 || count(config.menu[imageUrl==$url])>0 || count(config.stations[imageUrl==$url])>0)]{_id,_type,title,name,eventId}');
+    const query=encodeURIComponent('*[_type != "sanity.imageAsset" && (references($id) || avatarUrl==$url || logoUrl==$url || photoUrl==$url || count(equipment[imageUrl==$url])>0 || count(games[imageUrl==$url])>0 || count(program[imageUrl==$url])>0 || count(drinks[imageUrl==$url])>0 || count(products[imageUrl==$url])>0 || count(config.menuCard.sections[].entries[imageUrl==$url])>0 || count(stations[imageUrl==$url])>0 || count(config.equipment[imageUrl==$url])>0 || count(config.games[imageUrl==$url])>0 || count(config.program[imageUrl==$url])>0 || count(config.menu[imageUrl==$url])>0 || count(config.stations[imageUrl==$url])>0)]{_id,_type,title,name,eventId}');
     return (await request(`/data/query/${dataset}?perspective=raw&query=${query}&%24id=${encodeURIComponent(JSON.stringify(assetId))}&%24url=${encodeURIComponent(JSON.stringify(url))}`)).result||[];
   }
 

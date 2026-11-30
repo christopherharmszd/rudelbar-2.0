@@ -1,3 +1,9 @@
+# Speise- und Getränkekarten · 30. November 2026
+
+In Backstage unter **Unser Angebot → Karten** werden Produkte, Rubriken, Varianten und Pfand gemeinsam gepflegt. Produkte lassen sich über mehrere Karten wiederverwenden. Unter **Inhalte & Ansicht** wählst du die Karte für den Abend und passt Verfügbarkeit, Preise, Ausgabestände und optionale Produktgeschichten an. Ausstattung lässt sich dort je Stand zuordnen, sobald Stände ausgewählt sind.
+
+Die Vorschau und die Freigabe verwenden dieselbe Aufbereitung. Die veröffentlichte Karte liegt im bestehenden Abend-Snapshot in D1. Eine zentrale Änderung erreicht einen bereits geöffneten Abend mit der nächsten Freigabe. Ältere Freigaben mit der bisherigen Karte bleiben lesbar. Für den Umbau ist keine Datenbankmigration erforderlich.
+
 # Betrieb und Sanity-Abrufe · 30. November 2026
 
 Die D1-Sicherung wurde lokal erfolgreich wiederhergestellt. Die drei additiven Migrationen 0016–0018 sind auf der laufenden Datenbank angewendet. Backstage ist unter Version `f3c418b1-22b2-4924-91f1-84690172fb7e` mit aktivem Abrufbudget veröffentlicht. Vor der Erstübernahme hat der Zähler seit Aktivierung keine Sanity-Versuche erfasst. Die Limits bleiben bei 1.000 Versuchen pro UTC-Tag und 20.000 pro UTC-Monat für diesen Worker.

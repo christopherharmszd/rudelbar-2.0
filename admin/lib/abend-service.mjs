@@ -80,6 +80,7 @@ export function visitorPayload(config,event,people,partners=[]){
   if(!payload)return null;
   for(const kind of ['equipment','games'])payload[kind]=payload[kind].map(resolve);
   payload.program=payload.program.map(resolve);payload.menu=payload.menu.map(resolve);
+  if(config.menuCard)payload.menuCard=config.menuCard;
   payload.stations=stationsFor(config).filter(s=>s.enabled!==false&&sectionAllowsStation(config,s)).map(s=>{const detailsEnabled=config.features?.stationDetails===true&&s.detailsEnabled!==false;return {id:s.id,name:s.name,kind:s.kind,functionId:s.functionId||'',description:detailsEnabled?s.description||'':'',place:detailsEnabled?s.place||'':'',offerType:s.offerType,offerId:s.offerId,contactEnabled:s.contactEnabled!==false,detailsEnabled,showImages:detailsEnabled&&s.showImages!==false,imageUrl:detailsEnabled&&s.showImages!==false?s.imageUrl||'':'',imageAlt:detailsEnabled?s.imageAlt||'':''};});
   payload.schemaVersion=config._resourceSnapshot?6:5;
   payload.team=people.filter(p=>!p.archived&&!p.deletedAt&&visibleTeamIds.includes(p.personId)).map(p=>({id:p.personId,name:p.name,role:p.role,avatarUrl:p.avatarUrl||'',affiliation:affiliationFor(p,partners)}));

@@ -17,6 +17,7 @@ import {createPlanning} from './planning.mjs';
 import {synchronizeRuntimeContent} from './runtime-content.mjs';
 import {sanityBudgetStatus} from './sanity-budget.mjs';
 import {reviewEvening} from './evening-review.mjs';
+import {menuCardsApi} from './menu-cards.mjs';
 import {catalogCsvApi} from './catalog-csv-api.mjs';
 import {editsContent,readsEvents,managesEvent,seesEvent,managesUsers,requirePermission} from './permissions.mjs';
 const fail=(message,status=400)=>{throw Object.assign(new Error(message),{status});};
@@ -41,6 +42,14 @@ export async function experienceApi(request,env,{client,json,session,authorized,
   const template=path.match(/^\/api\/abend\/templates\/([a-z0-9-]+)$/i);
   if(template){requirePermission(editsContent(user));if(request.method==='GET')return json(200,{template:await planning.getTemplate(template[1])});if(request.method==='PUT')return json(200,{template:await planning.saveTemplate(user,await data(request),template[1])});}
   if(path==='/api/abend/website-events'&&request.method==='GET'){requirePermission(editsContent(user));return json(200,{events:(await (client.website||client).list('rudelEvent')).filter(e=>!e.archived).map(e=>({eventId:e._id,title:e.title,date:e.date,time:e.time,venue:e.venue,published:e.published}))});}
+  if(path==='/api/abend/menu-cards'){
+    const eventId=new URL(request.url).searchParams.get('abend');
+    if(eventId&&!editsContent(user)){
+      const event=await loadEvent(client,validId(eventId));
+      requirePermission(managesEvent(user,eventId)&&(event.operatingTeamIds||event.teamIds).includes(user.personId));
+    }
+    return menuCardsApi(request,{client,user,json,data});
+  }
   if(path==='/api/abend/catalog'){
     if(request.method!=='GET')requirePermission(editsContent(user));
     if(request.method==='GET'){requirePermission(editsContent(user)||(user.roles||[]).some(r=>r.role==='manager'));return json(200,{catalog:await catalogFor(client)});}
@@ -141,6 +150,7 @@ export async function experienceApi(request,env,{client,json,session,authorized,
       if(!compiled.ok)fail(compiled.issues.map(i=>i.message).join(' '),409);
       const resourceVersion=validated._resourceSnapshot?{resourceRevision:validated._resourceSnapshot.resourceRevision,sourcesVersion:validated._resourceSnapshot.sourcesVersion}:null;
       if(JSON.stringify(resourceVersion)!==JSON.stringify(review.resourceVersion))fail('Die zentralen Zuordnungen wurden inzwischen geändert. Bitte erneut prüfen.',409);
+      if((validated._menuCardRevision||'')!==review.menuCardRevision)fail('Die Karte wurde inzwischen geändert. Bitte erneut prüfen.',409);
       const continuity=client.runtimeDb?await releaseContinuity(client.runtimeDb,id,validated):[];
       if(continuity.length)fail(continuity.join(' '),409);
       result=await writeRelease(client,{event,previous:release,action,operation,config:validated,eventSnapshot:Object.fromEntries(['title','date','time','venue','address','description','teamIds'].map(k=>[k,event[k]])),sourceRevision:config.revision||'',actor:user.accountId||'legacy-redaktion'});

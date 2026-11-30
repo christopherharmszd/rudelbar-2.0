@@ -4,11 +4,38 @@ export function createResourceSelectionUI({state,api,esc,icon,button,field,area,
  const resource=()=>state.resources||{nodes:[],relations:[],sources:[]};
  const label=ref=>resource().sources.find(n=>n.key===ref)?.name||resource().nodes.find(n=>n.kind+'/'+n.id===ref)?.name||'Zugeordneter Inhalt';
  const check=(name,value,title,selected)=>'<label class="wizard-option"><input type="checkbox" name="'+name+'" value="'+esc(value)+'" '+(selected?'checked':'')+'><span><strong>'+esc(title)+'</strong></span></label>';
+ function equipmentBlock(selected,review){
+  const equipment=review?.resolution?.equipment||[];
+  return `<section class="summary-card spaced"><div class="section-head"><div><h2>Ausstattung für den Abend</h2><p>${equipment.length?'Nach Stand zusammengestellt.':'Hier siehst du, welche Ausstattung an den ausgewählten Ständen dabei ist.'}</p></div>
+    ${isEditor()&&selected.standIds.length?button('Ausstattung zuordnen','selection-equipment','secondary small'):''}</div>
+    ${equipment.length?`<ul>${equipment.map(row=>`<li>${row.quantity} × ${esc(row.name)} · ${esc(row.standName)}</li>`).join('')}</ul>`:''}</section>`;
+ }
+ function editEquipment(){
+  const old=selection();
+  const assets=resource().nodes.filter(row=>row.kind==='asset'&&!row.archived);
+  const known=new Map([...assets.map(row=>({...row,key:'asset/'+row.id})),...resource().sources.filter(row=>row.kind==='equipment'&&!row.archived)].map(row=>[row.key,row]));
+  const linked=new Set(assets.map(row=>row.equipmentRef));
+  const places=resource().nodes.filter(row=>row.kind==='stand'&&!row.archived&&old.standIds.includes(row.id));
+  const body=places.map(stand=>{
+   const previous=old.equipment?.filter(row=>row.standId===stand.id)||[];
+   const items=[...known.values()].filter(row=>!linked.has(row.key)||previous.some(value=>value.resourceKey===row.key));
+   return `<details class="rb-menu-group" open><summary>${esc(stand.name)}</summary>
+     <div class="rb-menu-body rb-menu-fields">${items.map(item=>field(stand.id+'|'+item.key,esc(item.name),previous.find(row=>row.resourceKey===item.key)?.quantity??'',`type="number" min="0" max="${item.quantity??1}" step="1" placeholder="0"`)).join('')||'<p>Unter „Bestände“ kannst du Ausstattung anlegen.</p>'}</div></details>`;
+  }).join('');
+  dialog('Ausstattung zuordnen','<p>Wähle pro Stand die Anzahl. Ausstattung, die bereits für ein Angebot benötigt wird, erscheint automatisch in der Übersicht.</p>'+body,async fd=>{
+   const equipment=[...fd.entries()].filter(([,value])=>Number(value)>0).map(([name,value])=>{
+    const [standId,resourceKey]=name.split('|');
+    return {standId,resourceKey,quantity:Number(value)};
+   });
+   await save({...state.current.experience,resourceSelection:{...old,equipment}});
+   toast('Ausstattung gespeichert.');
+  });
+ }
  function page(){
   const selected=selection(),review=state.current.resourceReview,rows=review?.resolution?.occurrences||[];
   if(!selected)return '<section class="summary-card"><h2>Vorhandene Stände verwenden.</h2><p>Übernimm zentral gepflegte Angebote und Zuständigkeiten. Du wählst hier aus, was zu dieser Vorlage oder diesem Abend gehört.</p>'+(isEditor()?button('Zentrale Stände auswählen','selection-choose','secondary'):'')+'</section>';
   const issues=review?.issues||[];
-  return '<section class="summary-card"><div class="section-head"><div><h2>Einmal eingerichtet. Hier zusammengestellt.</h2><p>'+selected.standIds.length+' Stände · '+rows.length+' Angebote · '+(review?.teamIds.length||0)+((review?.teamIds.length||0)===1?' Person':' Personen')+' in der Besetzung</p></div>'+(isEditor()?button('Auswahl ändern','selection-choose','secondary small'):'')+'</div>'+(issues.length?'<div class="notice error"><div><strong>Vor der Freigabe noch klären</strong><ul>'+issues.map(i=>'<li>'+esc(i.message)+'</li>').join('')+'</ul><a href="'+eventPath('map')+'">Ortsplan und Platzierung prüfen →</a></div></div>':'<p class="success-copy">Die zentralen Zuordnungen passen zusammen.</p>')+'<p class="help-copy">Änderungen an der zentralen Grundlage werden erst mit einer neuen Freigabe für Gäste übernommen.</p></section><div class="card-grid spaced">'+rows.map(o=>{
+  return '<section class="summary-card"><div class="section-head"><div><h2>Einmal eingerichtet. Hier zusammengestellt.</h2><p>'+selected.standIds.length+' Stände · '+rows.length+' Angebote · '+(review?.teamIds.length||0)+((review?.teamIds.length||0)===1?' Person':' Personen')+' in der Besetzung</p></div>'+(isEditor()?button('Auswahl ändern','selection-choose','secondary small'):'')+'</div>'+(issues.length?'<div class="notice error"><div><strong>Vor der Freigabe noch klären</strong><ul>'+issues.map(i=>'<li>'+esc(i.message)+'</li>').join('')+'</ul><a href="'+eventPath('map')+'">Ortsplan und Platzierung prüfen →</a></div></div>':'<p class="success-copy">Die zentralen Zuordnungen passen zusammen.</p>')+'<p class="help-copy">Änderungen an der zentralen Grundlage werden erst mit einer neuen Freigabe für Gäste übernommen.</p></section>'+equipmentBlock(selected,review)+'<div class="card-grid spaced">'+rows.map(o=>{
    const tasks=[...o.tasks,...o.functions.flatMap(f=>f.tasks)].filter((t,i,a)=>a.findIndex(x=>x.taskId===t.taskId)===i);
    return '<article class="event-card"><div class="chips"><span class="chip">'+esc(o.standName)+'</span></div><h3>'+esc(o.name)+'</h3><p>'+esc(o.description||'')+'</p><small>'+(o.capacity?o.capacity+' Plätze · ':'')+esc(o.functions.map(f=>f.name).join(' · ')||'Vor Ort ohne Anmeldung')+'</small>'+tasks.map(t=>'<p class="help-copy">'+esc(t.name)+': '+(t.mode==='unattended'?'Bewusst unbetreut':esc(t.personIds.map(id=>state.people.find(p=>p.personId===id)?.name||'Zugeordnete Person').join(', ')||'Noch nicht besetzt'))+'</p>').join('')+(isEditor()?'<div class="row-actions">'+button('Für diese Zusammenstellung anpassen','selection-occurrence','secondary small','data-id="'+o.id+'"')+'</div>':'')+'</article>';
   }).join('')+'</div>';
@@ -32,7 +59,7 @@ export function createResourceSelectionUI({state,api,esc,icon,button,field,area,
     if(step===1)d.occurrenceIds=fd.getAll('occurrences');
     if(step===2)d.disabledFunctions=fd.getAll('disabledFunctions');
    },finishLabel:'Zusammenstellung speichern',
-   finish:d=>save({...state.current.experience,resourceSelection:{...d,overrides:d.overrides.filter(o=>d.occurrenceIds===null||d.occurrenceIds.includes(o.occurrenceId))}}),
+   finish:d=>save({...state.current.experience,resourceSelection:{...d,equipment:(d.equipment||[]).filter(row=>d.standIds.includes(row.standId)),overrides:d.overrides.filter(o=>d.occurrenceIds===null||d.occurrenceIds.includes(o.occurrenceId))}}),
    done:()=>toast('Die Auswahl ist gespeichert. Gäste sehen weiterhin die bisher freigegebene Fassung.')
   });
  }
@@ -56,6 +83,7 @@ export function createResourceSelectionUI({state,api,esc,icon,button,field,area,
   },{saveLabel:'Anpassung speichern',afterOpen:node=>node.querySelectorAll('[data-task-mode]').forEach(select=>select.onchange=()=>{node.querySelector('[data-task-people="'+select.dataset.taskMode+'"]').hidden=select.value!=='assigned';})});
  }
  async function handle(action,node){
+  if(action==='selection-equipment'){editEquipment();return true;}
   if(action==='selection-choose'){await choose();return true;}
   if(action==='selection-occurrence'){occurrence(node.dataset.id);return true;}
   return false;

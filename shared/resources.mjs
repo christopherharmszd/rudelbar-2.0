@@ -112,7 +112,13 @@ export function cleanResourceSelection(input={}){
  }),r=>r.occurrenceId);
  const disabledFunctions=unique(list(input.disabledFunctions||[],FUNCTIONS.length).map(id),x=>x);
  if(disabledFunctions.some(v=>!FUNCTIONS.some(f=>f.id===v)))fail('Unbekannte Funktion.');
- return {standIds,occurrenceIds,overrides,disabledFunctions};
+ const equipment=unique(list(input.equipment||[],500).map(row=>{
+  const ref=resourceRef(row.resourceKey),standId=id(row.standId);
+  if(!['asset','equipment'].includes(kindOf(ref)))fail('Bitte eine Ausstattung auswählen.');
+  if(!standIds.includes(standId))fail('Bitte einen ausgewählten Stand für die Ausstattung verwenden.');
+  return {resourceKey:ref,standId,quantity:integer(row.quantity,1,1000)};
+ }),row=>row.resourceKey+'|'+row.standId);
+ return {standIds,occurrenceIds,overrides,disabledFunctions,...(equipment.length?{equipment}:{})};
 }
 export function resourceSelection(input={},model){
  const selection=cleanResourceSelection({...input,standIds:input.standIds===undefined?model.nodes.filter(n=>n.kind==='stand'&&!n.archived).map(n=>n.id):input.standIds});
@@ -187,16 +193,34 @@ export function resolveResources(input,sources=[],selection={}){
   occurrences.push({id:offer.id,standId:stand.id,standName:stand.name,contentKey:content.key,...value,provenance,functions,tasks,needs,window:offer.window});
  }
  // Equal window boundaries don't overlap. Physical inventory is not duplicated.
- const resourceKeys=[...new Set(occurrences.flatMap(o=>o.needs.map(n=>n.resourceKey)))];
+ const additions=selected.equipment||[],equipment=[];
+ const resourceKeys=[...new Set([...occurrences.flatMap(o=>o.needs.map(n=>n.resourceKey)),...additions.map(row=>row.resourceKey)])];
  for(const key of resourceKeys){
-  const resource=objects.get(key),limit=resource.kind==='asset'?resource.quantity:1;
-  if(resource.archived)issue('archived-resource','Benötigte Ausstattung ist archiviert.',[key]);
-  const usages=occurrences.flatMap(o=>o.needs.filter(n=>n.resourceKey===key).map(n=>({id:o.id,start:o.window.start,end:o.window.end,quantity:n.quantity})));
-  for(const point of [...new Set(usages.map(u=>u.start))]){
-   const active=usages.filter(u=>u.start<=point&&u.end>point),count=active.reduce((sum,u)=>sum+u.quantity,0);
-   if(count>limit){issue('resource-overbooked','Die Ausstattung '+resource.name+' wird gleichzeitig '+count+'-mal benötigt, verfügbar: '+limit+'.',[key,...active.map(u=>u.id)]);break;}
+  const resource=objects.get(key);
+  if(!resource||resource.archived){
+   issue('archived-resource','Benötigte Ausstattung fehlt oder ist archiviert.',[key]);
+   if(!resource)continue;
   }
+  const limit=resource.kind==='asset'?resource.quantity:1;
+  const usages=occurrences.flatMap(o=>o.needs.filter(n=>n.resourceKey===key).map(n=>({id:o.id,standId:o.standId,start:o.window.start,end:o.window.end,quantity:n.quantity})));
+  const manual=additions.filter(row=>row.resourceKey===key);
+  const standIds=[...new Set([...usages,...manual].map(row=>row.standId))];
+  const totals=new Map(standIds.map(standId=>[standId,0]));
+  let peak=0;
+  for(const point of new Set([0,...usages.map(usage=>usage.start)])){
+   const active=usages.filter(usage=>usage.start<=point&&usage.end>point);
+   let count=0;
+   for(const standId of standIds){
+    const needed=active.filter(row=>row.standId===standId).reduce((sum,row)=>sum+row.quantity,0);
+    const quantity=Math.max(needed,manual.find(row=>row.standId===standId)?.quantity||0);
+    totals.set(standId,Math.max(totals.get(standId),quantity));
+    count+=quantity;
+   }
+   peak=Math.max(peak,count);
+  }
+  if(peak>limit)issue('resource-overbooked','Die Ausstattung '+resource.name+' wird gleichzeitig '+peak+'-mal benötigt, verfügbar: '+limit+'.',[key,...usages.map(usage=>usage.id)]);
+  for(const [standId,quantity] of totals)equipment.push({resourceKey:key,name:resource.name,standId,standName:objects.get('stand/'+standId).name,quantity});
  }
  const distinctIssues=[...new Map(issues.map(i=>[JSON.stringify(i),i])).values()];
- return {schemaVersion:RESOURCE_VERSION,ok:distinctIssues.length===0,selection:selected,occurrences,issues:distinctIssues,warnings,sourceRevisions:Object.fromEntries([...objects].map(([key,node])=>[key,node.revision||'']))};
+ return {schemaVersion:RESOURCE_VERSION,ok:distinctIssues.length===0,selection:selected,occurrences,equipment,issues:distinctIssues,warnings,sourceRevisions:Object.fromEntries([...objects].map(([key,node])=>[key,node.revision||'']))};
 }
