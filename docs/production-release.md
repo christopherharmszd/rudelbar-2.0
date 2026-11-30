@@ -2,7 +2,9 @@
 
 ## Architekturumbau und Wiederinbetriebnahme
 
-Am 30. November wurde vor der Migration eine geschützte D1-Sicherung erstellt und lokal wiederhergestellt. Die drei additiven Migrationen wurden angewendet. Der Backstage-Worker mit aktivem Abrufbudget und die administrative Seite [Betriebsdaten](https://rudelbar-cms-staging.christopher-harms.workers.dev/betriebsdaten) sind veröffentlicht. Dort steht die Erstübernahme mit dem bestehenden Redaktionszugang bereit. Eine vollständige D1-Projektion und der private Zugangstest bleiben Freigabevoraussetzungen für den neuen Gäste-Worker. Für die übrige Reihenfolge gilt die [Runtime-Architektur](runtime-architecture-2026-11-11.md#wiederaufnahme-und-kontrollierte-aktivierung).
+Am 30. November wurde vor der Migration eine geschützte D1-Sicherung erstellt und lokal wiederhergestellt. Die drei additiven Migrationen sind angewendet. Backstage `f3c418b1-22b2-4924-91f1-84690172fb7e` läuft mit aktivem Abrufbudget. Die einmalige Erstübernahme war erfolgreich. Danach wurde die Version für den Abgleich wieder aus der laufenden Bereitstellung entfernt. Gäste-Worker `d9614106-dd38-45c1-be98-9fbdcdf026f0` ist veröffentlicht und der private Zugang online geprüft. Für weitere Abgleiche steht die administrative Seite [Betriebsdaten](https://rudelbar-cms-staging.christopher-harms.workers.dev/betriebsdaten) bereit.
+
+Die persönliche Anmeldung benötigt eine vollständige D1-Projektion. Den Runtime-Modus beim nächsten Neuaufsetzen erst für den regulären Zugang freigeben, sobald der Abgleich bestätigt ist. Der bestehende gemeinsame Redaktionszugang ist der administrative Weg während der Erstübernahme. [Runtime-Architektur](runtime-architecture-2026-11-11.md#wiederaufnahme-und-kontrollierte-aktivierung)
 
 ## Gäste-Einstieg V1 vom 11. November 2026
 
