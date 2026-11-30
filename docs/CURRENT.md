@@ -6,6 +6,8 @@ Der Inhaber hat Sanity Growth für das bestehende Projekt aktiviert. Direkte öf
 
 Der Gäste-Worker `d9614106-dd38-45c1-be98-9fbdcdf026f0` ist veröffentlicht. Der bestehende private Abend lädt mit gültigem Zugang und bleibt ohne Zugangscode gesperrt. Die ausgelieferten Dateien `app.js` und `live-updates.js` wurden mit der Quelle abgeglichen. Die Geräteabnahme auf iPhone und Android steht noch aus.
 
+Die Live-Ansicht blendet deaktivierte Stationen ohne vorhandene Anfragen aus. Deaktivierte Stationen mit früheren Anfragen bleiben erreichbar. Im privaten Testabend gehört der Musikwunsch zum verknüpften Eingang „DJ & Wunschmusik · Musikwunsch“.
+
 Staging- und Produktionswebsite bauen wieder. Der Website-Code bündelt Termine, Team und Aktuelles in einer veröffentlichten Inhaltsabfrage. Browser verwenden dafür den Sanity-CDN. Der statische Build verwendet einen direkten Abruf und wechselt bei HTTP 402 auf den CDN. Website-Builds, öffentliche Browser-Abrufe und Notfallredaktion liegen außerhalb des Backstage-Budgets.
 
 # Architekturumbau · lokal geprüft, noch nicht veröffentlicht · 12. November 2026
