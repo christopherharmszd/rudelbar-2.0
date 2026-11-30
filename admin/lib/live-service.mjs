@@ -194,7 +194,7 @@ export function createLiveService(env,client,{getContext,defer,transport}={}){
    if(action==='list'){
     const result=await notices.list(who,input);
     if(env.RUDELBAR_CONNECTED_SOCIAL==='1'){
-     await conversations.alertSequences(eventId,result.items,'station');const chats=await conversations.list(person);await conversations.alertSequences(eventId,chats.items,'conversation');const wallItems=await wallNotices.list(person),contextItems=await contextNotices.list(person);result.items=[...result.items,...chats.items,...wallItems.items,...contextItems.items].sort((a,b)=>b.alertSeq-a.alertSeq);result.count=result.items.length;
+     await conversations.alertSequences(eventId,result.items,'station');const chats=await conversations.list(person);await conversations.alertSequences(eventId,chats.items,'conversation');const [wallItems,contextItems]=await Promise.all([wallNotices.list(person,{includeRead:true}),contextNotices.list(person,{includeRead:true})]);result.history=[...wallItems.history,...contextItems.history].sort((a,b)=>b.alertSeq-a.alertSeq);result.items=[...result.items,...chats.items,...wallItems.items,...contextItems.items].sort((a,b)=>b.alertSeq-a.alertSeq);result.count=result.items.length;
     }
     return {expiresAt:person.expires_at,...result,...await notices.settings(who)};
    }

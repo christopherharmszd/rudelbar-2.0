@@ -1,54 +1,259 @@
-import {watchLiveUpdates,cancelLiveUpdates,liveUpdatesHealthy} from './live-updates.js';
+import {watchLiveUpdates} from './live-updates.js';
 import {guestError,normalizeGuestError} from './guest-access.js';
 import {stripJpegMetadata} from './compact-jpeg.js';
 import {esc,wallCard,connectWall} from './wall-view.js';
-const sha=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),n=>n.toString(16).padStart(2,'0')).join('');
+
+const sha=async data=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),byte=>byte.toString(16).padStart(2,'0')).join('');
+const newDraft=()=>({text:'',external:false,file:null,preview:null,key:crypto.randomUUID()});
+const states={pending:'Beim Team',approved:'Veröffentlicht',hidden:'Nicht sichtbar',withdrawn:'Zurückgezogen'};
+const button=(label,action,secondary=false)=>'<button type="button" class="re-btn'+(secondary?' re-btn-secondary':'')+'" data-wall-action="'+action+'">'+label+'</button>';
+const back=(label,action)=>'<button type="button" class="re-back" data-wall-action="'+action+'">‹ '+label+'</button>';
+
+async function preparePhoto(file,maxPhotoMB){
+ if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>maxPhotoMB*1024**2)throw new Error('Bitte ein JPG-, PNG- oder WebP-Foto bis '+maxPhotoMB+' MB auswählen.');
+ const image=await createImageBitmap(file);
+ try{
+  const scale=Math.min(1,1400/image.width,1400/image.height),canvas=document.createElement('canvas');
+  canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));
+  const ctx=canvas.getContext('2d');ctx.fillStyle='#f3eee3';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);
+  const jpeg=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.82));
+  if(!jpeg)throw new Error('Das Foto konnte nicht vorbereitet werden.');
+  const preview=new Blob([stripJpegMetadata(new Uint8Array(await jpeg.arrayBuffer()))],{type:'image/jpeg'});
+  if(preview.size>750000)throw new Error('Bitte ein kleineres Foto auswählen.');
+  return preview;
+ }finally{image.close();}
+}
+
 export function createGuestWall({getEventId,accessCode,ensureSession,isOpen=()=>true,preview=false,mark=async()=>{}}){
+ let retainedEvent='',draft=newDraft();
  const query=extra=>new URLSearchParams({abend:getEventId(),...(accessCode?{zugang:accessCode}:{}),...extra});
  const path=(action,extra={})=>'/api/guest/wall/'+action+'?'+query(extra);
  const media=id=>path('media/'+id+'/preview');
- async function api(action,method='GET',value){const response=await fetch(path(action),{method,credentials:'same-origin',cache:'no-store',headers:value?{'Content-Type':'application/json'}:{},body:value?JSON.stringify(value):undefined}),data=await response.json();if(!response.ok)throw normalizeGuestError(Object.assign(new Error(data.error||'Die Wall ist gerade nicht erreichbar.'),{status:response.status}));return data;}
- async function open({mine=false,host=null,signal}={}){
-  const previous=document.activeElement,node=document.createElement(host?'section':'dialog');node.className=host?'rw-live-dialog rw-inline':'vm-stand-sheet gr-dialog rw-live-dialog';node.setAttribute('aria-label','Fotos vom Abend');let page=mine?'mine':'gallery',data=null,own=null,index=0,before=0,olderStack=[],draft={text:'',display:false,external:false},file=null,previewBlob=null,fileUrl='',busy=false,closed=false,error='',errorStatus=0,info='',key=crypto.randomUUID(),selectedId='',feed,timer,signature='';
-  const body=document.createElement('div');if(!host)node.innerHTML='<header class="vm-sheet-head"><h2>Fotos vom Abend</h2><button type="button" data-wall-close aria-label="Fotos schließen">×</button></header>';body.className='vm-sheet-body';node.append(body);const pagingFooter=document.createElement('footer');pagingFooter.className='vm-sheet-foot rw-paging';pagingFooter.hidden=true;node.append(pagingFooter);
-  function tabs(){return '<nav class="row-actions" aria-label="Fotos und Grüße">'+[['gallery','Fotos & Grüße'],['compose','Beitrag teilen'],['mine','Meine Beiträge']].map(([v,t])=>'<button type="button" class="rw-action" data-wall-page="'+v+'" aria-pressed="'+(page===v)+'">'+t+'</button>').join('')+'</nav>';}
-  function feedback(){return error?guestError(Object.assign(new Error(error),{status:errorStatus})):info?'<p class="rw-submit-feedback rw-send-status" role="status" tabindex="-1">'+esc(info)+'</p>':'';}
-  function focusFeedback(){body.querySelector('.rw-submit-feedback,[role=alert]')?.focus();}
-  function draw(force=false){if(closed)return;if(page==='compose'&&body.querySelector('#wall-composer')&&!error&&!force)return;const scroll=body.scrollTop;let content='';
-   if(page==='compose')content=own?'<p>'+esc(own.settings.notice)+'</p><p>Dein Beitrag wird zuerst vom Team geprüft. Die Freigabe gilt für diese Wall und die Leinwand dieses Abends. Im geschützten Archiv bleibt der Beitrag bis zu '+own.settings.archiveDays+' Tage erhalten. Solange dein Gastzugang besteht, kannst du die Anzeige hier zurückziehen. Danach hilft dir das Rudelbar-Team.</p><form id="wall-composer" class="re-form"><div class="re-field"><label for="wall-text">Dein Gruß · mit Foto auch ohne Text möglich</label><textarea id="wall-text" name="text" rows="4" maxlength="1500">'+esc(draft.text)+'</textarea></div><div class="rw-photo-choices"><button type="button" class="re-btn re-btn-secondary" data-wall-pick="camera">Foto aufnehmen</button><button type="button" class="re-btn re-btn-secondary" data-wall-pick="library">Foto auswählen</button></div><input type="file" data-wall-photo="camera" accept="image/jpeg,image/png,image/webp" capture="environment" hidden><input type="file" data-wall-photo="library" accept="image/jpeg,image/png,image/webp" hidden><p class="rw-photo-status re-small" data-wall-photo-status role="status"></p><p class="re-small">JPG, PNG oder WebP bis '+own.settings.maxPhotoMB+' MB. Original und kompakte Vorschau werden privat gespeichert.</p>'+(fileUrl?'<img class="rw-composer-preview" src="'+fileUrl+'" alt="Dein ausgewähltes Foto"><button type="button" class="re-text-link" data-wall-remove-photo>Foto entfernen</button>':'')+'<label class="rb-n-sound"><input type="checkbox" name="display" required '+(draft.display?'checked':'')+'>Ich möchte diesen Beitrag auf der Memory Wall und Leinwand dieses Abends zeigen.</label><label class="rb-n-sound"><input type="checkbox" name="external" '+(draft.external?'checked':'')+'>Freiwillig zusätzlich: Rudelbar darf diesen Beitrag außerhalb dieses Abends verwenden, wie in der Datenschutzinformation beschrieben.</label>'+(own.settings.privacyUrl?'<a href="'+esc(own.settings.privacyUrl)+'" target="_blank" rel="noopener noreferrer">Datenschutzinformation lesen</a>':'')+'<p class="re-small">Die zusätzliche Freigabe bleibt freiwillig. Aufnahmen anderer Personen teilst du nur mit deren Erlaubnis.</p>'+feedback()+'<p class="rw-send-status" data-wall-send-status role="status"></p><button type="submit" class="re-btn" '+(!own.open?'disabled':'')+'>Zur Prüfung senden</button></form>':error?'':'<p>Dein Gastzugang wird geladen …</p>';
-   else if(page==='mine')content=own?'<p>Hier kannst du deine Beiträge und Freigaben verwalten. Eine spätere Änderung deines Namens verändert keine bereits eingereichten Beiträge.</p>'+own.posts.map(p=>'<article class="rw-own-post">'+(p.hasPhoto&&p.status!=='withdrawn'?'<img src="'+esc(media(p.id))+'" alt="Dein Wall-Foto">':'')+'<small>'+esc({pending:'Beim Team zur Prüfung',approved:'Freigegeben',hidden:'Ausgeblendet',withdrawn:'Von dir zurückgezogen'}[p.status])+'</small><p>'+esc(p.text)+'</p>'+(p.status!=='withdrawn'?'<div class="row-actions"><button type="button" class="rw-action" data-wall-withdraw="'+p.id+'">Beitrag zurückziehen</button>'+(p.externalConsent?'<button type="button" class="rw-action" data-wall-external="'+p.id+'">Externe Freigabe zurücknehmen</button>':'')+'</div>':'')+'</article>').join('')+(!own.posts.length?'<p>Du hast noch keinen Moment eingereicht.</p>':''):error?'':'<p>Deine Beiträge werden geladen …</p>';
-   else if(!data||data.state!=='open')content='<div class="empty-state"><h3>Gemeinsame Momente brauchen einen offenen Abend.</h3><p>Die Wall ist gerade geschlossen oder wird neu verbunden.</p></div>';
-   else {const posts=data.posts.filter(p=>p.expiresAt>Date.now()),pages=Math.max(1,Math.ceil(posts.length/9));index=Math.min(index,pages-1);content='<p>'+esc(data.intro)+'</p><div class="rw-explorer">'+posts.slice(index*9,index*9+9).map(p=>'<button type="button" data-wall-focus="'+p.id+'" aria-label="Moment von '+esc(p.name)+' groß ansehen">'+wallCard(p,media)+'</button>').join('')+'</div>'+(!posts.length?'<div class="empty-state"><h3>Ein Abend voller Möglichkeiten.</h3><p>Der erste freigegebene Moment bekommt hier seinen Platz.</p></div>':'')+'<div class="rw-paging"><button type="button" data-wall-prev '+(!index&&!olderStack.length?'disabled':'')+'>Zurück</button><span>'+String(index+1)+' / '+pages+'</span><button type="button" data-wall-next '+(index===pages-1&&!data.more?'disabled':'')+'>Weiter</button></div>';}
-   body.innerHTML=tabs()+((page!=='compose'||!own)?feedback():'')+content;const paging=body.querySelector('.rw-paging');pagingFooter.replaceChildren();pagingFooter.hidden=!paging;if(paging){pagingFooter.append(...paging.childNodes);paging.remove();}body.scrollTop=scroll;if(busy)node.querySelectorAll('button:not([data-wall-close]),input,textarea').forEach(b=>b.disabled=true);
+ async function api(action,method='GET',value){
+  const response=await fetch(path(action),{method,credentials:'same-origin',cache:'no-store',headers:value?{'Content-Type':'application/json'}:{},body:value?JSON.stringify(value):undefined});
+  const data=await response.json();
+  if(!response.ok)throw normalizeGuestError(Object.assign(new Error(data.error||'Fotos und Grüße sind gerade nicht erreichbar.'),{status:response.status}));
+  return data;
+ }
+ async function uploadDraft(post){
+  if(!post.file)return '';
+  const value={id:post.key,mime:post.file.type,originalBytes:post.file.size,previewBytes:post.preview.size,
+   originalHash:await sha(await post.file.arrayBuffer()),previewHash:await sha(await post.preview.arrayBuffer())};
+  const ready=await api('reserve','POST',value);
+  for(const [variant,blob,exists] of [['original',post.file,ready.originalReady],['preview',post.preview,ready.previewReady]]){
+   if(exists)continue;
+   const response=await fetch(path('upload/'+value.id+'/'+variant),{method:'PUT',credentials:'same-origin',headers:{'Content-Type':blob.type},body:blob});
+   if(!response.ok)throw Object.assign(new Error((await response.json()).error||'Das Foto konnte nicht übertragen werden.'),{status:response.status});
   }
-  async function loadOwn(){try{own=await api('mine');if(!closed&&page==='mine'){draw();if(document.visibilityState==='visible')for(const post of own.posts)if(post.noticeSeq)await mark('wall-'+post.id,post.noticeSeq);}}catch(e){error=e.message;errorStatus=e.status||0;draw();focusFeedback();}}
-  async function prepare(fileInput){if(!fileInput)return;if(!['image/jpeg','image/png','image/webp'].includes(fileInput.type)||fileInput.size>own.settings.maxPhotoMB*1024**2)throw new Error('Bitte ein JPG-, PNG- oder WebP-Foto bis '+own.settings.maxPhotoMB+' MB auswählen.');const image=await createImageBitmap(fileInput);try{const scale=Math.min(1,1400/image.width,1400/image.height),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));const ctx=canvas.getContext('2d');ctx.fillStyle='#f3eee3';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);let blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.82));if(blob)blob=new Blob([stripJpegMetadata(new Uint8Array(await blob.arrayBuffer()))],{type:'image/jpeg'});if(!blob||blob.size>750000)throw new Error('Dieses Foto benötigt eine kleinere Vorschau. Bitte ein kleineres Foto auswählen.');file=fileInput;previewBlob=blob;URL.revokeObjectURL(fileUrl);fileUrl=URL.createObjectURL(blob);}finally{image.close();}}
-  async function focus(id){const post=data?.posts.find(p=>p.id===id);if(!post)return;selectedId=id;const old=document.activeElement,detail=document.createElement('dialog');detail.className='vm-stand-sheet gr-dialog rw-explorer-dialog';detail.dataset.wallDetail=id;detail.setAttribute('aria-label','Moment von '+post.name);detail.innerHTML='<header class="vm-sheet-head"><h2>Ein Moment aus eurem Abend.</h2><button type="button" data-detail-close aria-label="Moment schließen">×</button></header><div class="vm-sheet-body"><div class="rw-focus">'+(post.hasPhoto?'<div class="rw-focus-art"><div class="rw-mat"><img src="'+esc(media(post.id))+'" alt="Moment von '+esc(post.name)+'"></div></div>':'')+'<div class="rw-focus-copy"><blockquote>'+esc(post.text)+'</blockquote><span class="rw-credit">'+esc(post.name)+'</span></div></div></div>';detail.onclick=e=>{if(e.target.closest('[data-detail-close]'))detail.close();};detail.onclose=()=>{detail.remove();selectedId='';if(old?.isConnected)old.focus({preventScroll:true});};document.body.append(detail);detail.showModal();}
-  node.addEventListener('input',e=>{if(e.target.name==='text')draft.text=e.target.value;if(e.target.name==='display')draft.display=e.target.checked;if(e.target.name==='external')draft.external=e.target.checked;key=crypto.randomUUID();});
-  node.addEventListener('change',async e=>{if(!e.target.matches('[data-wall-photo]'))return;const chosen=e.target.files?.[0];if(!chosen)return;busy=true;const status=body.querySelector('[data-wall-photo-status]');if(status)status.textContent='Foto wird vorbereitet …';try{await prepare(chosen);error='';key=crypto.randomUUID();}catch(e){error=e.message;}finally{busy=false;body.querySelector('#wall-composer')?.remove();draw();}});
-  node.addEventListener('click',async e=>{if(e.target.closest('[data-wall-close]')){node.close();return;}if(busy)return;const b=e.target.closest('button');if(!b)return;error='';if(b.dataset.wallPick){node.querySelector('[data-wall-photo="'+b.dataset.wallPick+'"]').click();return;}if(b.dataset.wallPage){page=b.dataset.wallPage;draw();if(page!=='gallery'){try{if(isOpen())await ensureSession();if(!closed)await loadOwn();}catch(e){error=e.message;errorStatus=e.status||0;draw();focusFeedback();}}if(page==='compose')draw();return;}if(b.hasAttribute('data-wall-remove-photo')){file=null;previewBlob=null;URL.revokeObjectURL(fileUrl);fileUrl='';key=crypto.randomUUID();body.querySelector('#wall-composer')?.remove();draw();return;}if(b.dataset.wallFocus){await focus(b.dataset.wallFocus);return;}
-   if(b.hasAttribute('data-wall-next')){const pages=Math.ceil((data?.posts.length||0)/9);if(index<pages-1){index++;draw();body.scrollTop=0;}else if(data?.more){olderStack.push(before);before=data.nextBefore;index=0;signature='';await feed.refresh();body.scrollTop=0;}return;}
-   if(b.hasAttribute('data-wall-prev')){if(index){index--;draw();body.scrollTop=0;}else if(olderStack.length){before=olderStack.pop();index=0;signature='';await feed.refresh();body.scrollTop=0;}return;}
-   if(b.dataset.wallWithdraw||b.dataset.wallExternal){busy=true;draw();try{const post=own.posts.find(p=>p.id===(b.dataset.wallWithdraw||b.dataset.wallExternal));own=await api(b.dataset.wallWithdraw?'withdraw':'external-consent','POST',b.dataset.wallWithdraw?{id:post.id}:{id:post.id,enabled:false,revision:post.revision,clientKey:crypto.randomUUID(),version:own.settings.policyVersion});}catch(e){error=e.message;}finally{busy=false;draw();}}
+  return value.id;
+ }
+ async function open({mine=false,postId='',noticeSeq=0,permissions=false,host=null,signal}={}){
+  const eventId=getEventId();
+  if(eventId!==retainedEvent){retainedEvent=eventId;draft=newDraft();}
+  const previous=document.activeElement,node=document.createElement(host?'section':'dialog'),body=document.createElement('div');
+  node.className=host?'rw-live-dialog rw-inline':'vm-stand-sheet gr-dialog rw-live-dialog';
+  node.setAttribute('aria-label','Fotos vom Abend');
+  if(!host)node.innerHTML='<header class="vm-sheet-head"><h2>Fotos vom Abend</h2><button type="button" aria-label="Fotos schließen" data-wall-action="close">×</button></header>';
+  body.className='vm-sheet-body';node.append(body);
+  let page=permissions?'permissions':postId?'own-detail':mine?'mine':'gallery',selected=postId;
+  let markedSeq=0,own=null,data=null,error=null,info='',closed=false,busy=false,before=0,olderStack=[],feed=null,stopOwn=null,focusPopup=null,previewUrl='',previewFile=null;
+
+  function draftPreview(){
+   if(previewFile!==draft.preview){
+    if(previewUrl)URL.revokeObjectURL(previewUrl);
+    previewFile=draft.preview;previewUrl=previewFile?URL.createObjectURL(previewFile):'';
+   }
+   return previewUrl;
+  }
+  function showFeedback(){
+   return error?guestError(error):info?'<p role="status" tabindex="-1" class="rw-submit-feedback">'+esc(info)+'</p>':'';
+  }
+  function gallery(){
+   const posts=(data?.posts||[]).filter(post=>post.expiresAt>Date.now());
+   return '<div class="rw-gallery-actions">'+button(draft.file||draft.text?'Entwurf fortsetzen':'Beitrag teilen','compose')+button('Meine Beiträge','mine',true)+'</div>'
+    +(data?.intro?'<p>'+esc(data.intro)+'</p>':'')
+    +(!data?'<p class="re-small">Fotos und Grüße werden geladen …</p>':data.state!=='open'?'<p class="re-lead">Fotos und Grüße sind für diesen Abend geschlossen.</p>':
+     posts.length?'<div class="rw-explorer">'+posts.map(p=>'<button type="button" data-wall-focus="'+esc(p.id)+'" aria-label="Beitrag von '+esc(p.name)+' öffnen">'+wallCard(p,media)+'</button>').join('')+'</div>':'<p class="re-lead">Hier erscheinen Fotos und Grüße aus eurem Abend.</p>')
+    +'<div class="rw-gallery-pages">'+(olderStack.length?button('Neuere Beiträge','newer',true):'')+(data?.more?button('Ältere Beiträge anzeigen','older',true):'')+'</div>';
+  }
+  function ownList(){
+   return back('Fotos','gallery')+'<h2>Meine Beiträge</h2>'+(!own?'<p>Deine Beiträge werden geladen …</p>':
+    own.posts.length?'<div class="re-stack">'+own.posts.map(p=>'<button type="button" class="re-tile rw-own-tile" data-wall-own="'+esc(p.id)+'">'
+     +(p.hasPhoto&&p.status!=='withdrawn'?'<img src="'+esc(media(p.id))+'" alt="" loading="lazy">':'')
+     +'<span class="re-tile-copy"><strong class="re-tile-title">'+esc(p.text||'Foto')+'</strong><span class="re-tile-sub">'+esc(states[p.status]||'')+'</span></span></button>').join('')+'</div>':'<p>Du hast noch keine Beiträge geteilt.</p>');
+  }
+  function ownDetail(){
+   const post=own?.posts.find(p=>p.id===selected);
+   return back('Meine Beiträge','mine')+'<h2>Dein Beitrag</h2>'+(!own?'<p>Dein Beitrag wird geladen …</p>':!post?'<p>Dieser Beitrag ist nicht mehr verfügbar.</p>':
+    '<p class="re-rudel-status">'+esc(states[post.status]||'')+'</p>'
+    +(post.hasPhoto&&post.status!=='withdrawn'?'<img class="rw-composer-preview" src="'+esc(media(post.id))+'" alt="Dein Foto">':'')
+    +(post.text?'<p class="re-message-copy">'+esc(post.text)+'</p>':'')
+    +'<div class="rw-gallery-actions">'+button('Beitrag löschen','confirm-delete',true)
+    +(post.externalConsent?button('Externe Freigabe zurückziehen','external',true):'')+'</div>');
+  }
+  function consent(){
+   const manage=page==='permissions';
+   if(!own)return '<p>Deine Freigaben werden geladen …</p>';
+   return (manage?'':back('Fotos','gallery'))+'<h2>Freigabe für Fotos und Grüße</h2><p>'+esc(own.settings.notice)+'</p>'
+    +'<p>'+ (own.settings.moderation?'Das Team prüft deine Beiträge vor der Veröffentlichung.':'Deine Beiträge erscheinen nach dem Teilen direkt.')+' Gäste dieses Abends können sie in der App und auf der Leinwand sehen. Deine Freigabe kannst du später unter Datenschutz & Freigaben zurückziehen.</p>'
+    +'<p>Im geschützten Archiv bleibt dein Beitrag bis zu '+own.settings.archiveDays+' Tage erhalten.</p>'
+    +(own.settings.privacyUrl?'<p><a href="'+esc(own.settings.privacyUrl)+'" target="_blank" rel="noopener">Datenschutzinformationen öffnen</a></p>':'')
+    +(manage&&own.displayEnabled?'<p class="re-rudel-status">Deine Beiträge dürfen angezeigt werden.</p>'+button('Freigabe zurückziehen','confirm-consent',true):own.open?button('Zustimmen und '+(manage?'speichern':'weiter'),'allow'):'<p>Der Abend ist geschlossen.</p>');
+  }
+  function composer(){
+   if(!own)return back('Fotos','gallery')+'<p>Dein Beitrag wird vorbereitet …</p>';
+   if(!own.displayAllowed)return consent();
+   const picture=draftPreview();
+   return back('Fotos','gallery')+'<h2>Beitrag teilen</h2><form id="wall-composer" class="re-form"><div class="re-field"><label for="wall-text">Dein Gruß</label><textarea id="wall-text" name="text" rows="4" maxlength="1500">'+esc(draft.text)+'</textarea></div>'
+    +'<div class="rw-photo-choices">'+button('Foto aufnehmen','camera',true)+button('Foto auswählen','library',true)+'</div>'
+    +'<input type="file" data-wall-photo="camera" accept="image/jpeg,image/png,image/webp" capture="environment" hidden><input type="file" data-wall-photo="library" accept="image/jpeg,image/png,image/webp" hidden>'
+    +'<p class="rw-photo-status re-small" data-wall-photo-status role="status"></p>'
+    +(picture?'<img class="rw-composer-preview" src="'+esc(picture)+'" alt="Dein ausgewähltes Foto">'+button('Foto entfernen','remove-photo',true):'')
+    +'<details><summary>Externe Verwendung</summary><label class="rb-n-sound"><input type="checkbox" name="external" '+(draft.external?'checked':'')+'>Rudelbar darf diesen Beitrag außerhalb dieses Abends verwenden.</label></details>'
+    +'<button type="submit" class="re-btn">Beitrag teilen</button>'
+    +(draft.file||draft.text?button('Entwurf verwerfen','confirm-discard',true):'')+'</form>';
+  }
+  function draw(){
+   if(closed)return;
+   const scroll=body.scrollTop;
+   const view={gallery,compose:composer,mine:ownList,'own-detail':ownDetail,permissions:consent};
+   body.innerHTML=showFeedback()+view[page]();body.scrollTop=scroll;
+   if(busy)body.querySelectorAll('button,input,textarea').forEach(element=>element.disabled=true);
+  }
+  async function loadOwn(){
+   if(isOpen())await ensureSession();
+   if(closed)return;
+   own=await api('mine');
+   const seen=page==='own-detail'&&own.posts.find(post=>post.id===selected);
+   const seq=seen&&(noticeSeq||seen.noticeSeq);
+   if(seq&&seq>markedSeq){markedSeq=seq;await mark('wall-'+seen.id,seq);}
+  }
+  async function setPage(next){
+   page=next;error=null;info='';draw();body.scrollTop=0;
+   if(next==='gallery'){feed?.refresh();return;}
+   try{await loadOwn();}catch(problem){error=problem;}
+   draw();
+  }
+  function showPhoto(id){
+   const post=data?.posts.find(p=>p.id===id);if(!post)return;
+   const opener=document.activeElement,dialog=document.createElement('dialog');focusPopup=dialog;
+   dialog.className='vm-stand-sheet gr-dialog rw-explorer-dialog';
+   dialog.dataset.postId=id;dialog.setAttribute('aria-label','Beitrag von '+post.name);
+   dialog.innerHTML='<header class="vm-sheet-head"><h2>'+esc(post.name)+'</h2><button type="button" data-close aria-label="Beitrag schließen">×</button></header><div class="vm-sheet-body">'+(post.hasPhoto?'<img class="rw-composer-preview" src="'+esc(media(id))+'" alt="Foto von '+esc(post.name)+'">':'')+'<p class="re-message-copy">'+esc(post.text)+'</p></div>';
+   dialog.querySelector('[data-close]').onclick=()=>dialog.close();
+   dialog.addEventListener('close',()=>{dialog.remove();if(focusPopup===dialog)focusPopup=null;if(opener?.isConnected)opener.focus({preventScroll:true});});
+   document.body.append(dialog);dialog.showModal();
+  }
+  function confirm(label,description){
+   const popup=document.createElement('dialog');popup.className='vm-stand-sheet gr-dialog';popup.setAttribute('aria-label',label);
+   popup.innerHTML='<form method="dialog"><header class="vm-sheet-head"><h2>'+esc(label)+'</h2></header><div class="vm-sheet-body"><p>'+esc(description)+'</p><div class="rw-gallery-actions"><button class="re-btn re-btn-secondary" value="cancel">Abbrechen</button><button class="re-btn" value="confirm">'+esc(label)+'</button></div></div></form>';
+   document.body.append(popup);popup.showModal();
+   return new Promise(resolve=>popup.addEventListener('close',()=>{const agreed=popup.returnValue==='confirm';popup.remove();resolve(agreed);},{once:true}));
+  }
+  async function modify(action){
+   const operation={
+    allow:['display-consent',{enabled:true,policyVersion:own?.settings.policyVersion,clientKey:crypto.randomUUID()}],
+    'confirm-consent':['display-consent',{enabled:false,clientKey:crypto.randomUUID()}],
+    'confirm-delete':['delete',{id:selected}],
+    external:['external-consent',{id:selected,enabled:false}]
+   }[action];
+   if(!operation||busy)return;
+   busy=true;error=null;info='';draw();
+   try{
+    if(isOpen())await ensureSession();
+    const [route,input]=operation;
+    const updated=await api(route,'POST',input);
+    if(route==='delete'){page='mine';info='Dein Beitrag wurde gelöscht.';await loadOwn();}
+    else own=updated;
+    if(action==='confirm-consent')info='Deine Freigabe wurde zurückgezogen.';
+    if(action==='external')info='Die externe Freigabe wurde zurückgezogen.';
+   }catch(problem){error=problem;}
+   finally{busy=false;draw();body.querySelector('[role=alert],[role=status]')?.focus();}
+  }
+
+  node.addEventListener('input',event=>{
+   if(event.target.name==='text')draft.text=event.target.value;
+   else if(event.target.name==='external')draft.external=event.target.checked;
+   else return;
+   draft.key=crypto.randomUUID();
   });
-  node.addEventListener('submit',async e=>{if(e.target.id!=='wall-composer')return;e.preventDefault();if(busy||!e.target.reportValidity())return;if(!draft.text.trim()&&!file){error='Bitte einen Gruß oder ein Foto ergänzen.';draw();return;}busy=true;error='';errorStatus=0;info='';const sendStatus=e.target.querySelector('[data-wall-send-status]');if(sendStatus)sendStatus.textContent='Dein Moment wird übertragen …';e.target.querySelectorAll('button,input,textarea').forEach(b=>b.disabled=true);const submitted={...draft},submittedKey=key,submittedFile=file,submittedPreview=previewBlob;try{let mediaId='';if(submittedFile){mediaId=submittedKey;const value={id:mediaId,mime:submittedFile.type,originalBytes:submittedFile.size,previewBytes:submittedPreview.size,originalHash:await sha(await submittedFile.arrayBuffer()),previewHash:await sha(await submittedPreview.arrayBuffer())},ready=await api('reserve','POST',value);for(const [variant,blob,isReady]of [['original',submittedFile,ready.originalReady],['preview',submittedPreview,ready.previewReady]])if(!isReady){const r=await fetch(path('upload/'+mediaId+'/'+variant),{method:'PUT',credentials:'same-origin',headers:{'Content-Type':blob.type},body:blob});if(!r.ok)throw Object.assign(new Error((await r.json()).error||'Das Foto konnte nicht übertragen werden.'),{status:r.status});}}
-    await api('submit','POST',{text:submitted.text,mediaId,displayConsent:submitted.display,externalConsent:submitted.external,policyVersion:own.settings.policyVersion,clientKey:submittedKey});key=crypto.randomUUID();draft={text:'',display:false,external:false};file=null;previewBlob=null;URL.revokeObjectURL(fileUrl);fileUrl='';page='mine';await loadOwn();
-   }catch(e){error=e.message;errorStatus=e.status||0;}finally{busy=false;draw();if(error)focusFeedback();}});
-  node.addEventListener('rudelbar-access-restored',async()=>{error='';errorStatus=0;key=crypto.randomUUID();await loadOwn();if(!error)info='Du bist wieder angemeldet. Dein Entwurf bleibt erhalten.';draw(true);focusFeedback();});
+  node.addEventListener('change',async event=>{
+   if(!event.target.matches('[data-wall-photo]'))return;
+   const file=event.target.files?.[0];if(!file)return;
+   const savedDraft=draft,status=body.querySelector('[data-wall-photo-status]');
+   busy=true;error=null;if(status)status.textContent='Foto wird vorbereitet …';
+   try{
+    const preview=await preparePhoto(file,own.settings.maxPhotoMB);
+    Object.assign(savedDraft,{file,preview,key:crypto.randomUUID()});
+   }catch(problem){error=problem;}
+   finally{busy=false;draw();}
+  });
+  node.addEventListener('click',async event=>{
+   const target=event.target.closest('button');
+   if(!target||busy)return;
+   if(target.dataset.wallFocus){showPhoto(target.dataset.wallFocus);return;}
+   if(target.dataset.wallOwn){selected=target.dataset.wallOwn;markedSeq=0;noticeSeq=own?.posts.find(p=>p.id===selected)?.noticeSeq||0;await setPage('own-detail');return;}
+   const action=target.dataset.wallAction;if(!action)return;
+   if(action==='close'){node.close();return;}
+   if(['gallery','mine','compose'].includes(action)){await setPage(action);return;}
+   if(action==='camera'||action==='library'){node.querySelector('[data-wall-photo="'+action+'"]')?.click();return;}
+   if(action==='remove-photo'){Object.assign(draft,{file:null,preview:null,key:crypto.randomUUID()});draw();return;}
+   if(action==='confirm-discard'){
+    if(await confirm('Entwurf verwerfen','Dein Text und das ausgewählte Foto werden verworfen.')){draft=newDraft();await setPage('gallery');}
+    return;
+   }
+   if(action==='older'&&data?.more){olderStack.push(before);before=data.nextBefore;await feed?.refresh();return;}
+   if(action==='newer'&&olderStack.length){before=olderStack.pop();await feed?.refresh();return;}
+   if(action==='confirm-delete'&&!await confirm('Beitrag löschen','Der Beitrag verschwindet aus der App und von der Leinwand.'))return;
+   if(action==='confirm-consent'&&!await confirm('Freigabe zurückziehen','Deine bisherigen Beiträge werden für Gäste und auf der Leinwand ausgeblendet.'))return;
+   await modify(action);
+  });
+  node.addEventListener('submit',async event=>{
+   if(event.target.id!=='wall-composer')return;
+   event.preventDefault();
+   if(busy||!event.target.reportValidity())return;
+   if(!own?.displayAllowed){draw();return;}
+   if(!draft.text.trim()&&!draft.file){error=new Error('Bitte ein Foto oder einen Gruß ergänzen.');draw();return;}
+   busy=true;error=null;info='';draw();
+   const submitted=draft;
+   try{
+    await ensureSession();
+    const mediaId=await uploadDraft(submitted);
+    const result=await api('submit','POST',{text:submitted.text,mediaId,externalConsent:submitted.external,policyVersion:own.settings.policyVersion,clientKey:submitted.key});
+    if(draft===submitted)draft=newDraft();
+    page='gallery';
+    info=result.post.status==='pending'?'Dein Beitrag ist beim Team.':'Dein Beitrag ist veröffentlicht.';
+    feed?.refresh();
+   }catch(problem){error=problem;}
+   finally{busy=false;draw();body.querySelector('[role=alert],.rw-submit-feedback')?.focus();}
+  });
+  node.addEventListener('rudelbar-access-restored',async()=>{if(page!=='gallery')await setPage(page);});
   function dispose(){
    if(closed)return;
-   closed=true;feed?.stop();cancelLiveUpdates(timer);document.querySelector('[data-wall-detail]')?.close();URL.revokeObjectURL(fileUrl);node.remove();
-   if(!host&&previous?.isConnected)previous.focus({preventScroll:true});
+   closed=true;feed?.stop();stopOwn?.();focusPopup?.close();
+   if(previewUrl)URL.revokeObjectURL(previewUrl);
+   node.remove();if(!host&&previous?.isConnected)previous.focus({preventScroll:true});
   }
   if(host){host.append(node);signal?.addEventListener('abort',dispose,{once:true});}
   else{node.addEventListener('close',dispose);document.body.append(node);node.showModal();}
-  draw();if(preview){body.innerHTML='<p>Fotos und Grüße sind in der geöffneten Gäste-App verfügbar.</p>';return;}
-  if(page==='mine'){
-   try{if(isOpen())await ensureSession();if(!closed)await loadOwn();}
-   catch(e){error=e.message;errorStatus=e.status||0;draw();focusFeedback();}
-  }
+  draw();
+  if(preview){body.innerHTML='<p>Fotos und Grüße sind in der geöffneten Gäste-App verfügbar.</p>';return;}
+  if(page!=='gallery')await setPage(page);
   if(closed)return;
-  feed=connectWall({stateUrl:()=>path('state',before?{before}:{}),socketUrl:()=>path('socket').replace(/^\//,(location.protocol==='https:'?'wss:':'ws:')+'//'+location.host+'/'),onState:next=>{if(closed)return;const changed=JSON.stringify(next)!==signature;signature=JSON.stringify(next);data=next;if(selectedId&&!next.posts.some(p=>p.id===selectedId)){document.querySelector('[data-wall-detail]')?.close();selectedId='';}if(changed&&page==='gallery')draw();},onUnavailable:()=>{if(closed)return;data=null;signature='';document.querySelector('[data-wall-detail]')?.close();if(page==='gallery')draw();}});timer=watchLiveUpdates(()=>{if(!busy&&page==='mine'&&document.visibilityState!=='hidden')loadOwn();}, {topics:["inbox", "wall"]});
+  feed=connectWall({stateUrl:()=>path('state',before?{before}:{}),
+   socketUrl:()=>path('socket').replace(/^\//,(location.protocol==='https:'?'wss:':'ws:')+'//'+location.host+'/'),
+   onState:next=>{
+    if(closed)return;
+    data=next;
+    if(focusPopup&&!next.posts.some(post=>post.id===focusPopup.dataset.postId))focusPopup.close();
+    if(page==='gallery')draw();
+   },
+   onUnavailable:()=>{if(!closed&&page==='gallery'){data={state:'closed',posts:[]};focusPopup?.close();draw();}}
+  });
+  stopOwn=watchLiveUpdates(async()=>{
+   if(busy||closed||!['mine','own-detail'].includes(page))return;
+   try{await loadOwn();draw();}catch{}
+  },{topics:['inbox','wall'],enabled:()=>!closed&&['mine','own-detail'].includes(page)});
  }
  return {open,hasOwn:async()=>{try{return (await api('mine')).posts.length>0;}catch{return false;}}};
 }

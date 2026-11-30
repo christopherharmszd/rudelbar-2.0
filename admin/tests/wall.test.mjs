@@ -58,7 +58,7 @@ test('Wall feedback uses the shared guest clock, limits ownership and read marke
   assert.equal((await notices.list(s.guests[0])).count,0);
   await s.wall.moderate(s.admin,'evening',{id:post.id,status:'approved',revision:1});
   const inbox=await notices.list(s.guests[0]);assert.equal(inbox.count,1);assert.ok(inbox.items[0].alertSeq>0);assert.equal((await notices.list(s.guests[1])).count,0);
-  await Promise.all([notices.flush(),notices.flush()]);assert.equal(payloads.length,1);assert.ok(!JSON.stringify(payloads).includes('Alex'));assert.ok(!JSON.stringify(payloads).includes('Private'));assert.ok(payloads[0].url.endsWith('&wall=1'));assert.equal((await notices.flush()).sent,0);
+  await Promise.all([notices.flush(),notices.flush()]);assert.equal(payloads.length,1);assert.ok(!JSON.stringify(payloads).includes('Alex'));assert.ok(!JSON.stringify(payloads).includes('Private'));assert.equal(new URL(payloads[0].url,'https://guest.test').searchParams.get('anfrage'),'wall-'+post.id);assert.equal((await notices.flush()).sent,0);
   await notices.mark(s.guests[1],{id:inbox.items[0].id,seq:999999});assert.equal((await notices.list(s.guests[0])).count,1);
   await notices.mark(s.guests[0],{id:inbox.items[0].id,seq:999999});assert.equal((await notices.list(s.guests[0])).count,0);
   await s.wall.moderate(s.admin,'evening',{id:post.id,status:'hidden',revision:2});assert.equal((await notices.list(s.guests[0])).count,1);
@@ -102,3 +102,50 @@ test('projector gallery pages through the complete approved collection without s
 });
 
 test('small projector collections use a full focus or a balanced gallery instead of leaving most mosaic cells empty',()=>{const post={id:'one',hasPhoto:true};assert.equal(wallScene([post],{...STAGE_DEFAULTS,mode:'wall'}).layout,'focus');assert.equal(wallScene(Array.from({length:5},(_,i)=>({id:String(i)})),{...STAGE_DEFAULTS,mode:'wall'}).layout,'growing');assert.equal(wallScene([post],{...STAGE_DEFAULTS,mode:'invite'}).layout,'invite');});
+
+test('one evening consent supports repeated posts; the guest gallery pages newest first, independently of the stage',async()=>{
+ const s=await setup();
+ try{
+  Object.assign(s.ctx.release.config.wall,{moderation:false,guestPageSize:4});
+  const guest=s.guests[0];
+  const next=extra=>{const value=input(extra);delete value.displayConsent;return value;};
+  await assert.rejects(()=>s.wall.submit(guest,next()),bad(400));
+  const consent={enabled:true,policyVersion:'wall-v1',clientKey:crypto.randomUUID()};
+  assert.equal((await s.wall.setDisplayConsent(guest,consent)).displayAllowed,true);
+  const ids=[];
+  for(let n=0;n<6;n++){
+   const {post}=await s.wall.submit(guest,next({text:'Beitrag '+n}));
+   assert.equal(post.status,'approved');ids.unshift(post.id);
+  }
+  const first=await s.wall.publicState('evening');
+  assert.deepEqual(first.posts.map(p=>p.id),ids.slice(0,4));assert.equal(first.more,true);
+  const older=await s.wall.publicState('evening','',null,{before:first.nextBefore});
+  assert.deepEqual(older.posts.map(p=>p.id),ids.slice(4));assert.equal(older.more,false);
+  const stage=await s.wall.publicState('evening','',null,{stage:true});
+  assert.equal(stage.controls.density,12);assert.equal(stage.totalCount,6);
+  assert.equal((await s.wall.setDisplayConsent(guest,{enabled:false,clientKey:crypto.randomUUID()})).displayAllowed,false);
+  await assert.rejects(()=>s.wall.submit(guest,next()),bad(400));
+  assert.deepEqual((await s.wall.publicState('evening')).posts,[]);
+ }finally{s.close();}
+});
+
+test('read feedback stays in the owner history; guest deletion removes both media variants',async()=>{
+ const s=await setup();
+ try{
+  const {id:mediaId}=await photo(s),guest=s.guests[0];
+  const {post}=await s.wall.submit(guest,input({mediaId}));
+  await s.wall.moderate(s.admin,'evening',{id:post.id,status:'approved',revision:1});
+  const {createWallNotices}=await import('../lib/wall-notices.mjs');
+  const notices=createWallNotices(s.env);
+  const n=(await notices.list(guest,{includeRead:true})).history[0];
+  await notices.mark(guest,{id:n.id,seq:n.seq});
+  const history=await notices.list(guest,{includeRead:true});
+  assert.equal(history.count,0);assert.equal(history.history[0].unread,false);
+  assert.deepEqual((await notices.list(s.guests[1],{includeRead:true})).history,[]);
+  await assert.rejects(()=>s.wall.deletePost(s.guests[1],{id:post.id}),bad(404));
+  await s.wall.deletePost(guest,{id:post.id});
+  assert.equal(s.bucket.objects.size,0);
+  assert.deepEqual((await s.wall.own(guest)).posts,[]);
+  await assert.rejects(()=>s.wall.media('evening',post.id,'preview',{person:guest}),bad(404));
+ }finally{s.close();}
+});

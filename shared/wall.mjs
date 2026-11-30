@@ -1,4 +1,4 @@
-export const WALL_DEFAULTS=Object.freeze({enabled:false,privacyUrl:'',policyVersion:'',notice:'',archiveDays:0,maxPhotoMB:10,title:'Momente, die bleiben.',intro:'Eure Fotos. Eure Grüße. Euer gemeinsamer Abend.'});
+export const WALL_DEFAULTS=Object.freeze({enabled:false,privacyUrl:'',policyVersion:'',notice:'',archiveDays:0,maxPhotoMB:10,guestPageSize:4,moderation:false,title:'Momente, die bleiben.',intro:'Eure Fotos. Eure Grüße. Euer gemeinsamer Abend.'});
 const fail=message=>{throw Object.assign(new Error(message),{status:400});};
 const text=(v,max)=>{if(typeof v!=='string'||v.length>max)fail('Bitte die Wall-Einstellungen prüfen.');return v.trim();};
 export function cleanWall(input={}){
@@ -6,6 +6,8 @@ export function cleanWall(input={}){
  for(const [key,max]of Object.entries({privacyUrl:1000,policyVersion:100,notice:1500,title:100,intro:400}))value[key]=text(value[key],max);
  if(value.privacyUrl){let url;try{url=new URL(value.privacyUrl);}catch{fail('Bitte eine gültige Datenschutzadresse angeben.');}if(url.protocol!=='https:'||url.username||url.password)fail('Bitte eine HTTPS-Adresse für die Datenschutzinformation angeben.');}
  if(!Number.isInteger(value.archiveDays)||value.archiveDays<0||value.archiveDays>365)fail('Bitte eine Archivdauer bis 365 Tage wählen.');
+ if(!Number.isInteger(value.guestPageSize)||value.guestPageSize<1||value.guestPageSize>24)fail('Bitte 1 bis 24 Beiträge pro Seite wählen.');
+ if(typeof value.moderation!=='boolean')fail('Bitte die Moderation eindeutig ein- oder ausschalten.');
  if(![3,5,10].includes(value.maxPhotoMB))fail('Bitte eine Fotogröße von 3, 5 oder 10 MB wählen.');
  return Object.fromEntries(Object.keys(WALL_DEFAULTS).map(k=>[k,value[k]]));
 }

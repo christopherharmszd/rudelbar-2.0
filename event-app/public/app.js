@@ -10,7 +10,7 @@
   const locationBox=(place,detail)=>`<div class="re-location">${icon('map-pin')}<div><strong>${esc(place)}</strong>${detail?`<p>${esc(detail)}</p>`:''}</div></div>`;
   const tile=(title,detail,ic,action,extra='')=>`<button type="button" class="re-tile" data-action="${action}" ${extra}><span class="re-icon">${icon(ic)}</span><span class="re-tile-copy"><span class="re-tile-title">${esc(title)}</span><span class="re-tile-sub">${esc(detail)}</span></span>${icon('arrow-right')}</button>`;
   let experience=null,state={name:'',saved:[]},view='welcome',selected='',storageKey='';
-  let social,raffle,memoryWall,encounters,account,groups,closedEvent=null,appReady=false;
+  let social,raffle,memoryWall,encounters,account,groups,closedEvent=null,appReady=false,contactState=null,contactError=null;
   let activeEventId=eventId||'',mapView=null,photoMount=null;const mapCamera={zoom:1,panX:0,panY:0};
   const {createGuestMenuCard}=await import(preview?'/abend-preview/guest-menu-card.js?v=1':'/guest-menu-card.js?v=1');
   const menuCard=createGuestMenuCard({esc,icon});
@@ -18,16 +18,16 @@
   const {mountGuestMap}=await import(preview?'/abend-preview/guest-map.js?v=games1':'/guest-map.js?v=games1');
   const {stationInteraction}=await import(preview?'/abend-preview/station-actions.js?v=games1':'/station-actions.js?v=games1');
   const {resetGuestApp}=await import(preview?'/abend-preview/guest-reset.js':'/guest-reset.js');
-  const {createGuestAccount}=await import(preview?'/abend-preview/guest-access.js?v=190-idle1':'/guest-access.js?v=190-idle1');
-  const {createGuestLive}=await import(preview?'/abend-preview/guest-live.js?v=191-nav':'/guest-live.js?v=191-nav');
-  const live=createGuestLive({root,screen,getExperience:()=>experience,getEventId:()=>activeEventId,getName:()=>state.name,accessCode,preview,navigate:(v,id)=>go(v,id),update:()=>render(),onAction:e=>analytics.track(e),onOpenChat:id=>social?.open({conversationId:id}),onOpenWall:()=>memoryWall?.open({mine:true}),onOpenRaffle:()=>raffle?.open(),onOpenPair:id=>encounters?.chat(id),getExtraInbox:()=>[groups?.inbox(),social?.tiles(),encounters?.tiles()].filter(Boolean).join(''),loadExtraInbox:()=>Promise.allSettled([social?.list(),encounters?.list(),groups?.loadSummary()]),onAuthRequired:()=>account?.invalidate()});
+  const {createGuestAccount}=await import(preview?'/abend-preview/guest-access.js?v=192-feedback':'/guest-access.js?v=192-feedback');
+  const {createGuestLive}=await import(preview?'/abend-preview/guest-live.js?v=192-feedback':'/guest-live.js?v=192-feedback');
+  const live=createGuestLive({root,screen,getExperience:()=>experience,getEventId:()=>activeEventId,getName:()=>state.name,accessCode,preview,navigate:(v,id)=>go(v,id),update:()=>render(),onAction:e=>analytics.track(e),onOpenChat:id=>social?.open({conversationId:id}),onOpenWall:(id,seq)=>memoryWall?.open({postId:id.slice(5),noticeSeq:seq}),onOpenRaffle:()=>raffle?.open(),onOpenPair:id=>encounters?.chat(id),getExtraInbox:filters=>[groups?.inbox(filters),social?.tiles(filters),encounters?.tiles(filters)].filter(Boolean).join(''),loadExtraInbox:()=>Promise.allSettled([social?.list(),encounters?.list(),groups?.loadSummary()]),onAuthRequired:()=>account?.invalidate()});
   const {createGuestSocial}=await import(preview?'/abend-preview/guest-social.js':'/guest-social.js');
   social=createGuestSocial({api:live.api,ensureSession:options=>account.ensure(options),preview,mark:(id,seq)=>live.mark(id,seq),onName:name=>{state.name=name;save();render();account?.check();}});
   const {createGuestEncounters}=await import(preview?'/abend-preview/guest-encounters.js':'/guest-encounters.js');
   encounters=createGuestEncounters({api:live.api,ensureSession:options=>account.ensure(options),isOpen:()=>!!experience,getEventId:()=>activeEventId,preview,mark:(id,seq)=>live.mark(id,seq)});
   const {createGuestRaffle}=await import(preview?'/abend-preview/guest-raffle.js':'/guest-raffle.js');
   raffle=createGuestRaffle({api:live.api,ensureSession:options=>account.ensure(options),isOpen:()=>!!experience,preview,mark:(id,seq)=>live.mark(id,seq)});
-  const {createGuestWall}=await import(preview?'/abend-preview/guest-wall.js?v=191-nav':'/guest-wall.js?v=191-nav');
+  const {createGuestWall}=await import(preview?'/abend-preview/guest-wall.js?v=192-feedback':'/guest-wall.js?v=192-feedback');
   memoryWall=createGuestWall({getEventId:()=>activeEventId,accessCode,ensureSession:options=>account.ensure(options),isOpen:()=>!!experience,preview,mark:(id,seq)=>live.mark(id,seq)});
   const {createGuestAnalytics}=await import(preview?'/abend-preview/guest-analytics.js':'/guest-analytics.js');
   const analytics=createGuestAnalytics({getEventId:()=>activeEventId,ensureSession:options=>account.ensure(options),preview,esc,placement:query.get('von')||'',isOpen:()=>!!experience});
@@ -40,8 +40,8 @@
     onName:name=>{const changed=state.name!==name;state.name=name;save();if(appReady&&experience&&['welcome','name'].includes(view))go('home');else if(appReady&&experience&&changed&&view==='home')render();if(appReady&&experience){live.startNotices();analytics.refresh();}groups?.sessionReady();},
     onChange:()=>updateProfileEntry(),
     features:()=>({wall:experience?.wall?.enabled||closedEvent?.wallEnabled,encounters:experience?.encounters?.enabled,contacts:experience?.encounters?.contactsEnabled||closedEvent?.contactsEnabled}),
-    actions:{details:()=>social.profile(),notifications:()=>live.openNoticeSettings(),analysis:()=>analytics.preferences(),wall:()=>memoryWall.open({mine:true}),encounters:()=>encounters.open(),restart:restartGuest}});
-  const {createGuestGroups,isRudelInvite}=await import(preview?'/abend-preview/guest-groups.js?v=191-rudel':'/guest-groups.js?v=191-rudel');
+    actions:{details:()=>social.profile(),notifications:()=>live.openNoticeSettings(),analysis:()=>analytics.preferences(),wall:()=>memoryWall.open({permissions:true}),contacts:()=>go('contacts'),encounters:()=>encounters.open(),restart:restartGuest}});
+  const {createGuestGroups,isRudelInvite}=await import(preview?'/abend-preview/guest-groups.js?v=192-feedback':'/guest-groups.js?v=192-feedback');
   const initialInvite=!preview&&isRudelInvite(query.get('einladung'))?query.get('einladung'):'';
   groups=createGuestGroups({root,api:live.api,ensureSession:options=>account.ensure(options),navigate:go,update:()=>render(),esc,icon,
     enabled:()=>experience?.features?.rudelGroups===true||!experience&&closedEvent?.rudelGroups===true,ready:()=>account.state.status==='active',
@@ -58,7 +58,21 @@
     const privacy=experience.communication?.privacyUrl||'',safePrivacy=/^https:\/\//i.test(privacy)||/^\/(?!\/)/.test(privacy);
     return `<section class="re-arrival-name">${arrivalHeading('Wie heißt du?')}<p class="re-arrival-lead">Dein Vorname reicht fürs Mitmachen.</p><form id="name-form" class="re-form"><div class="re-field"><label for="firstname">Dein Vorname</label><input id="firstname" name="firstname" type="text" maxlength="32" autocomplete="given-name" autocapitalize="words" spellcheck="false" inputmode="text" enterkeyhint="go" placeholder="z. B. Alex" value="${esc(state.name)}" aria-describedby="re-name-privacy" required></div><div class="re-arrival-privacy"><p id="re-name-privacy">Wir nutzen deine Angaben für deine Teilnahme an diesem Abend.</p>${safePrivacy?`<a href="${esc(privacy)}">Datenschutz</a>`:'<button type="button" data-action="privacy">Datenschutz</button>'}</div><button type="submit" class="re-btn">Los geht’s</button></form></section>`;
   }
-  function contactsLink(){return experience?.encounters?.contactsEnabled?`<a class="re-tile re-contacts-link" href="/kontakte.html"><span class="re-icon">${icon('contact-round')}</span><span class="re-tile-copy"><span class="re-tile-title">Meine Kontakte</span><span class="re-tile-sub">Beidseitig bestätigte Begegnungen wiederfinden.</span></span>${icon('arrow-up-right')}</a>`:'';}
+  function contactsLink(){return experience?.encounters?.contactsEnabled?tile('Meine Kontakte','Beidseitig bestätigte Begegnungen wiederfinden.','contact-round','contacts'):'';}
+  function contactsPage(){
+    const active=(contactState?.pairs||[]).filter(pair=>pair.state==='active');
+    return `<button type="button" class="re-back" data-action="evening">${icon('chevron-left')}Zurück zu Mein Abend</button>`+heading('','Meine Kontakte','Hier findest du Menschen wieder, mit denen ihr beide Kontakt halten möchtet.')
+     +(contactError?`<p class="re-error" role="alert">${esc(contactError.message)}</p>`:contactState===null?'<p>Kontakte werden geladen …</p>':active.length?
+       `<div class="re-stack re-section">${active.map(pair=>pair.conversationId?tile(pair.name,'Euer Gespräch öffnen','messages-square','contact-chat',`data-id="${esc(pair.conversationId)}"`):`<p>${esc(pair.name)}</p>`).join('')}</div>
+        <p>Mit einem persönlichen E-Mail-Link kannst du diese Kontakte später wieder öffnen.</p>${button('E-Mail-Link anfordern','contacts-portal','',true)}`
+       :'<p class="re-lead">Du hast noch keine bestätigten Kontakte. Ein Kontakt erscheint hier, sobald ihr beide zugestimmt habt.</p>');
+  }
+  async function loadContacts(){
+    contactState=null;contactError=null;render();
+    try{await account.ensure();const value=await live.api('/contacts');if(view==='contacts')contactState=value;}
+    catch(error){if(view==='contacts')contactError=error;}
+    if(view==='contacts')render();
+  }
   function home(){
     const rows=[
       ...(hasMenu()?[tile('Essen & Trinken','','utensils','drinks')]:[]),
@@ -144,7 +158,7 @@
     const signedIn=!!experience&&!!state.name&&!['welcome','name'].includes(view);
     root.classList.toggle('has-navigation',signedIn);nav.hidden=!signedIn;
     root.classList.toggle('re-arrival',['welcome','name','home','overview'].includes(view));
-    const pages={welcome,name:namePage,home,overview:home,map:mapHome,places,photos,drinks,activities,game,program,evening,help,stations:()=>live.renderPage('stations'),station:()=>live.renderPage('station',selected),messages:()=>live.renderPage('messages'),conversation:()=>live.renderPage('conversation',selected)};
+    const pages={welcome,name:namePage,home,overview:home,map:mapHome,places,photos,contacts:contactsPage,drinks,activities,game,program,evening,help,stations:()=>live.renderPage('stations'),station:()=>live.renderPage('station',selected),messages:()=>live.renderPage('messages'),conversation:()=>live.renderPage('conversation',selected)};
     const keepPhotos=view==='photos'&&experience?.wall?.enabled&&photoMount;
     if(!keepPhotos){
       photoMount?.abort();photoMount=null;
@@ -153,7 +167,7 @@
       if(host){photoMount=new AbortController();memoryWall.open({host,signal:photoMount.signal});}
     }
     const tabs=[['home','house','Heute'],['evening','heart','Mein Abend'],['messages','messages-square','Postfach'],...(experience?.wall?.enabled?[['photos','images','Fotos']]:[])];
-    const activeTab=['messages','conversation','rudel-chat','rudel-requests'].includes(view)?'messages':['evening','photos'].includes(view)?view:view==='rudel-detail'?'evening':'home';
+    const activeTab=['messages','conversation','rudel-chat','rudel-requests'].includes(view)?'messages':['evening','photos'].includes(view)?view:['rudel-detail','contacts'].includes(view)?'evening':'home';
     const unread=groups.unreadCount();
     nav.innerHTML=experience?tabs.map(([id,ic,label])=>`<button type="button" data-action="${id}" ${id===activeTab?'aria-current="page"':''}>${icon(ic)}<span>${label}</span>${id==='messages'&&unread?`<small class="re-inbox-count" aria-label="${unread} neu">${unread}</small>`:''}</button>`).join(''):'';
     root.classList.remove('is-editing');updateProfileEntry();icons();if(root.querySelector('[data-guest-map]')&&experience?.map)mapView=mountGuestMap({root:root.querySelector('[data-guest-map]'),map:experience.map,navigate:go,camera:mapCamera,ensureSession:options=>account.ensure(options),eventId:activeEventId,accessCode,preview,onVisit:id=>analytics.track({type:'stand.opened',refs:{standId:id}}),onAction:e=>analytics.track(e)});if(view==='map'&&selected)mapView?.focusBooth(selected);save();live.mountNotices();
@@ -171,7 +185,7 @@
     if(next==='map'&&id)Object.assign(mapCamera,{zoom:1,panX:0,panY:0});
     document.activeElement?.blur?.();view=next;selected=id;
     if(push)history.pushState({view,selected},'',location.href);
-    groups.onEnter(next,id);render();window.scrollTo({top:0,behavior:'instant'});
+    groups.onEnter(next,id);render();if(next==='contacts')loadContacts();window.scrollTo({top:0,behavior:'instant'});
     screen.querySelector('h1')?.setAttribute('tabindex','-1');screen.querySelector('h1')?.focus({preventScroll:true});if(next==='map'&&id)mapView?.focusBooth(id,{focus:true});live.onEnter(next);analytics.view(next,id);
   }
   root.addEventListener('click',async event=>{
@@ -187,6 +201,15 @@
     if(action==='raffle'||action==='raffle-mine'){await raffle.open();return;}
     if(action==='wall-mine'){await memoryWall.open({mine:true});return;}
     if(action==='wall'||action==='photos'){analytics.track({type:'view.opened',view:'wall'});go('photos');return;}
+    if(action==='contact-chat'){await encounters.chat(target.dataset.id);return;}
+    if(action==='contacts-portal'){
+      const returnUrl=new URL('/',location.origin);
+      returnUrl.searchParams.set('abend',activeEventId);
+      if(accessCode)returnUrl.searchParams.set('zugang',accessCode);
+      returnUrl.searchParams.set('ansicht','mein-abend');
+      try{sessionStorage.setItem('rudelbar:contacts:return',returnUrl.href);}catch{}
+      location.assign('/kontakte.html?von=abend');return;
+    }
     if(action==='profile'){account.open();return;}
     if(action==='privacy'){account.open({section:'privacy'});return;}
     if(action==='restart'){await restartGuest();return;}
@@ -243,6 +266,6 @@
       const check=async()=>{if(checking||document.visibilityState==='hidden')return;checking=true;try{const r=await fetch(refreshEndpoint,{cache:'no-store'}),data=await r.json();if(data.state==='closed')showClosed(data.event);else if(r.ok&&data.experience){const changed=experience?.revision!==data.experience.revision;experience=data.experience;if(changed&&!['welcome','name'].includes(view))render();}}catch{}finally{checking=false;}};
       watchLiveUpdates(check,{topics:['configuration'],fallbackMs:60000,enabled:()=>!!state.name,fallbackEnabled:()=>account.state.status==='active'});
     }
-    view=initialInvite&&experience.features?.rudelGroups?'rudel-invite':state.name?'home':'welcome';history.replaceState({view,selected:''},'',location.href);groups.onEnter(view);render();account.check();if(query.get('kontext')==='raffle')raffle.open();else if(query.get('wall')==='1')memoryWall.open({mine:true});else if(query.get('postfach')==='1'||query.get('anfrage')){if(query.get('anfrage'))live.openConversation(query.get('anfrage'));else go('messages');}
+    view=initialInvite&&experience.features?.rudelGroups?'rudel-invite':state.name?(query.get('ansicht')==='mein-abend'?'evening':'home'):'welcome';history.replaceState({view,selected:''},'',location.href);groups.onEnter(view);render();account.check();if(query.get('kontext')==='raffle')raffle.open();else if(query.get('wall')==='1')memoryWall.open({mine:true});else if(query.get('postfach')==='1'||query.get('anfrage')){if(query.get('anfrage'))live.openConversation(query.get('anfrage'));else go('messages');}
   }catch(error){nav.hidden=true;root.querySelector('.re-header-place').textContent='Gemeinsam. Überall.';screen.innerHTML=heading('Wir sind gleich wieder da.','Ein kurzer Moment.',error.message)+button('Erneut versuchen','reload');icons();}
 })();

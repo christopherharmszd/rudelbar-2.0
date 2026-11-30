@@ -234,7 +234,8 @@ noscript{display:block;padding:24px}
 .re-home-invitation p{font-size:18px;line-height:1.5;margin-top:10px;color:var(--rb-muted)}
 .re-home-invitation .re-btn{margin-top:22px}
 .re-home-rows:empty{display:none}
-.re-arrival .re-home-rows .re-tile,.re-arrival .re-home-inbox .re-tile{border:0;border-top:1px solid var(--rb-control-border);border-radius:0;padding:18px 0;min-height:76px;background:transparent;gap:16px}
+.re-arrival .re-home-rows{display:grid;gap:10px}
+.re-arrival .re-home-rows .re-tile{min-height:76px;gap:16px}
 .re-arrival .re-tile-title{font:500 20px/1.3 var(--rb-font-ui);letter-spacing:0}
 .re-arrival .re-tile-copy{gap:3px}
 .re-arrival .re-tile-sub{font-size:16px;line-height:1.4}
@@ -299,3 +300,10 @@ noscript{display:block;padding:24px}
 .re-rudel-qr input{width:100%;margin-top:6px}
 .re-nav button{position:relative}
 .re-inbox-count{position:absolute;top:3px;left:calc(50% + 8px);padding:1px 5px;border-radius:12px;background:var(--re-gold);color:var(--rb-night);font-size:11px}
+
+.re-inbox-filters{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 20px}
+.re-inbox-filters button{min-height:44px}
+.re-inbox-filters button[aria-pressed="true"]{background:var(--rb-gold-tint);color:var(--re-gold);border-color:var(--re-gold)}
+.re-message.re-message-visitor,.re-rudel-message.is-mine{margin-left:auto;background:var(--rb-gold-tint);border-color:var(--re-gold);width:fit-content;max-width:90%}
+.re-message.re-message-team,.re-rudel-message:not(.is-mine){margin-right:auto;background:var(--rb-surface-raised,#252524);border-color:var(--rb-control-border);width:fit-content;max-width:90%}
+.re-message.re-message-system{width:fit-content;max-width:100%;margin-inline:auto;background:transparent;color:var(--re-muted);border-color:var(--re-line)}

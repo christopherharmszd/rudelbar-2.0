@@ -7,16 +7,20 @@ export function createWallNotices(env,{context,defer,transport,deliver=sendPush}
  const first=(sql,args=[])=>db.prepare(sql).bind(...args).first();
  const run=(sql,args=[])=>db.prepare(sql).bind(...args).run();
  const all=async(sql,args=[])=>((await db.prepare(sql).bind(...args).all()).results||[]);
- async function list(person,{after=0,before=Number.MAX_SAFE_INTEGER}={}){
-  const rows=await all(`SELECT p.id,p.status,MAX(a.seq) AS seq,MAX(a.recorded_at) AS createdAt
+ async function list(person,{after=0,before=Number.MAX_SAFE_INTEGER,includeRead=false}={}){
+  const rows=await all(`SELECT p.id,p.status,MAX(a.seq) AS seq,MAX(a.recorded_at) AS createdAt,
+   MAX(COALESCE(c.seq,0)) AS alertSeq,COALESCE(r.seen_seq,0) AS seen
    FROM wall_audit a JOIN wall_posts p ON p.id=a.post_id
    LEFT JOIN wall_notice_reads r ON r.post_id=p.id AND r.participation_id=?
+   LEFT JOIN guest_notice_clock c ON c.source='wall' AND c.source_seq=a.seq
    WHERE p.participation_id=? AND p.event_id=? AND p.expires_at>?
-   AND p.status IN('approved','hidden') AND a.action=p.status
-   AND a.seq>MAX(COALESCE(r.seen_seq,0),?) AND a.seq<=?
-   GROUP BY p.id ORDER BY seq DESC LIMIT 100`,[person.id,person.id,person.event_id,Date.now(),after,before]);
-  const items=[];for(const row of rows){const clock=await first("SELECT seq FROM guest_notice_clock WHERE source='wall' AND source_seq=?",[row.seq]);items.push({id:'wall-'+row.id,kind:'wall',subject:row.status==='approved'?'Dein Moment ist freigegeben':'Rückmeldung zu deinem Moment',stationName:'Memory Wall',seq:row.seq,alertSeq:clock?.seq||0,createdAt:row.createdAt});}
-  return {items,count:items.length};
+   AND p.status IN('approved','hidden') AND a.action=p.status AND a.actor_id<>p.participation_id
+   AND a.seq>MAX(CASE WHEN ?=1 THEN 0 ELSE COALESCE(r.seen_seq,0) END,?) AND a.seq<=?
+   GROUP BY p.id ORDER BY seq DESC LIMIT 100`,[person.id,person.id,person.event_id,Date.now(),Number(includeRead),after,before]);
+  const history=rows.map(row=>({id:'wall-'+row.id,kind:'wall',subject:row.status==='approved'?'Dein Beitrag ist freigegeben':'Rückmeldung zu deinem Beitrag',stationName:'Fotos vom Abend',
+   seq:row.seq,alertSeq:row.alertSeq,createdAt:row.createdAt,unread:row.seq>row.seen}));
+  const items=history.filter(item=>item.unread);
+  return {items,count:items.length,...(includeRead?{history}:{})};
  }
  async function mark(person,{id,seq}){
   if(typeof id!=='string'||!id.startsWith('wall-')||!Number.isSafeInteger(seq)||seq<0)throw Object.assign(new Error('Ungültiger Lesestand.'),{status:400});
@@ -38,7 +42,7 @@ export function createWallNotices(env,{context,defer,transport,deliver=sendPush}
     if(!person){await run('UPDATE live_push_subscriptions SET active=0 WHERE id=?',[row.id]);await run('UPDATE guest_wall_push_cursors SET lease_until=0 WHERE subscription_id=?',[row.id]);continue;}
     const listing=await list(person,{after:row.wall_cursor,before:cursor}),ctx=await context(row.event_id);
     if(listing.count&&ctx.release.state==='open'&&ctx.release.config?.wall?.enabled&&await active(row)){
-     const item=listing.items[0],response=await deliver(env,JSON.parse(row.subscription_json),{title:'Neues von deinem Abend',body:'Eine Rückmeldung wartet in deiner Memory Wall.',tag:'rudelbar-wall-'+row.event_id,url:row.return_path+'&wall=1',icon:'/assets/rudelbar-logo.png',id:item.id,count:listing.count},{transport});
+     const item=listing.items[0],response=await deliver(env,JSON.parse(row.subscription_json),{title:'Neues von deinem Abend',body:'Eine Rückmeldung zu deinem Beitrag wartet im Postfach.',tag:'rudelbar-wall-'+row.event_id,url:row.return_path+'&anfrage='+encodeURIComponent(item.id),icon:'/assets/rudelbar-logo.png',id:item.id,count:listing.count},{transport});
      if(!response.ok){if([404,410].includes(response.status))await run('UPDATE live_push_subscriptions SET active=0 WHERE id=?',[row.id]);throw new Error('Push rejected');}await recordContextPush(db,'wall',row,cursor,response.status);sent++;
     }
     await run('UPDATE guest_wall_push_cursors SET cursor=?,lease_until=0,attempts=0,next_attempt=0 WHERE subscription_id=?',[cursor,row.id]);

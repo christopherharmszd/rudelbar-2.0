@@ -67,7 +67,7 @@ export function cleanExperience(input,catalog,eventId,people=[],teamIds=[]){
   }));
   result.modules.encounters={enabled:input.modules?.encounters?.enabled===true};
   result.modules.help={enabled:input.modules?.help?.enabled!==false};
-  result.wall=cleanWall(input.wall||{});
+  result.wall=cleanWall(input.wall?{moderation:true,...input.wall}:{});
   result.raffle=cleanRaffle(input.raffle||{});
   result.encounters=cleanEncounters(input.encounters||{});
   result.features={stationDetails:input.features?.stationDetails===true,roundChat:input.features?.roundChat===true,roundsVisible:input.features?.roundsVisible!==false,rudelGroups:input.features?.rudelGroups===true,rudelInviteAccess:input.features?.rudelGroups===true&&input.features?.rudelInviteAccess===true};

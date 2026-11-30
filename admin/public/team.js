@@ -2,7 +2,7 @@ import {watchLiveUpdates} from './live-updates.js';
 import {liveApiPath} from './live-api-path.js';
 import {openEncounterTeam} from './encounter-team.js';
 import {openRaffleTeam} from './raffle-team.js';
-import {openWallTeam} from './wall-ui.js';
+import {openWallTeam} from './wall-ui.js?v=192-feedback';
 import {openModeration} from './moderation-ui.js';
 import {openGameRounds} from '/abend-preview/game-rounds.js?v=1';
 import {uploadImage} from './image-picker.js?v=1';

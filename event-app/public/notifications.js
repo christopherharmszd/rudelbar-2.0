@@ -5,10 +5,10 @@ const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;
 const bell='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>';
 const read=(key,fallback='')=>{try{return localStorage.getItem(key)||fallback;}catch{return fallback;}};
 const store=(key,value)=>{try{localStorage.setItem(key,String(value));}catch{}};
-export function createNotificationCenter({api,initialize=async()=>{},openRequest,role='guest',storageKey,disabled=false,scope='evening',updatesUrl}){
+export function createNotificationCenter({api,initialize=async()=>{},openRequest,onChange=()=>{},role='guest',storageKey,disabled=false,scope='evening',updatesUrl}){
  const key=suffix=>(typeof storageKey==='function'?storageKey():storageKey)+suffix;
- const state={started:false,starting:false,ready:false,count:0,items:[],configured:false,enabled:false,lastStatus:0,endpoint:'',publicKey:'',busy:false,error:'',info:'',mode:'inbox',step:0,sound:read(key(':sound'))==='1'};
- let registration,dialog,toast,toastTimer,polling=false,baseline=null,stopped=false,audio,opening=false,badgeCount=-1;
+ const state={started:false,starting:false,ready:false,count:0,items:[],history:[],configured:false,enabled:false,lastStatus:0,endpoint:'',publicKey:'',busy:false,error:'',info:'',mode:'inbox',step:0,sound:read(key(':sound'))==='1'};
+ let registration,dialog,toast,toastTimer,pollWork=null,baseline=null,stopped=false,audio,opening=false,badgeCount=-1;
  const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
  const installNeeded=()=>platform().installNeeded;
  const supported=()=>isSecureContext&&'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
@@ -42,11 +42,23 @@ export function createNotificationCenter({api,initialize=async()=>{},openRequest
  function announce(item){
   if(document.visibilityState==='hidden')return;toast?.remove();clearTimeout(toastTimer);toast=document.createElement('div');toast.className='rb-n-toast';toast.setAttribute('role','status');toast.innerHTML=`<span>${bell}</span><button type="button" data-notice="request" data-id="${item.id}"><strong>Neues für dich</strong><span>${esc(item.stationName)} · ${esc(item.subject)}</span></button><button type="button" class="rb-n-close" data-notice="dismiss" aria-label="Hinweis schließen">×</button>`;document.body.append(toast);play();toastTimer=setTimeout(()=>{toast?.remove();toast=null;},10000);
  }
- async function poll(){
-  if(stopped||disabled||polling||document.visibilityState==='hidden')return;polling=true;
-  try{const result=await api('/notifications');if(stopped)return;state.count=result.count;state.items=result.items;state.configured=result.configured;state.publicKey=result.publicKey;const latest=state.items[0]?.alertSeq||state.items[0]?.seq||0,already=Number(read(key(':last-alert-clock-v2'),'0'));
-   if(baseline!==null&&latest>baseline&&latest>already){store(key(':last-alert-clock-v2'),latest);announce(state.items[0]);}baseline=Math.max(baseline||0,latest);mount();renderDialog();
-  }catch{}finally{polling=false;}
+ function poll(){
+  if(stopped||disabled||document.visibilityState==='hidden')return;
+  if(pollWork)return pollWork;
+  pollWork=refreshNotices().finally(()=>{pollWork=null;});
+  return pollWork;
+ }
+ async function refreshNotices(){
+  try{
+   const result=await api('/notifications');if(stopped)return;
+   const history=result.history||result.items.filter(item=>['wall','raffle','dating','dance','play','contact'].includes(item.kind)).map(item=>({...item,unread:true}));
+   const changed=JSON.stringify([result.items,history])!==JSON.stringify([state.items,state.history]);
+   state.count=result.count;state.items=result.items;state.history=history;state.configured=result.configured;state.publicKey=result.publicKey;
+   const latest=state.items[0]?.alertSeq||state.items[0]?.seq||0,already=Number(read(key(':last-alert-clock-v2'),'0'));
+   if(baseline!==null&&latest>baseline&&latest>already){store(key(':last-alert-clock-v2'),latest);announce(state.items[0]);}
+   baseline=Math.max(baseline||0,latest);
+   mount();renderDialog();if(changed)onChange();
+  }catch{}
  }
  async function start(){if(disabled||state.started||state.starting||stopped)return;state.starting=true;try{await initialize();state.started=true;await poll();if(stopped)return;if(supported())await settings();if(stopped)return;state.ready=true;mount();if(updatesUrl)connectLiveUpdates(typeof updatesUrl==='function'?updatesUrl():updatesUrl);}catch{}finally{state.starting=false;}}
  async function mark(id,seq){if(document.visibilityState==='hidden'||dialog?.open)return;if(!id||!Number.isSafeInteger(seq))return;try{await api('/notifications/read','POST',{id,seq});await poll();}catch{}}
@@ -77,5 +89,5 @@ export function createNotificationCenter({api,initialize=async()=>{},openRequest
  document.addEventListener('change',event=>{if(event.target.matches('[data-notice-sound]')){state.sound=event.target.checked;store(key(':sound'),state.sound?'1':'0');if(state.sound)play();renderDialog();}});
  navigator.serviceWorker?.addEventListener('message',event=>{if(event.data?.type==='rudelbar-push')poll();if(event.data?.type==='rudelbar-open-request'&&event.data.id)openRequest(event.data.id);});
  watchLiveUpdates(poll,{topics:['inbox'],enabled:()=>state.started&&!stopped&&!disabled});
- return {start,mount,mark,open,poll,async disconnect(){if(state.endpoint)try{await api('/notifications/unsubscribe','POST',{endpoint:state.endpoint});}catch{}this.stop();},stop(){if(updatesUrl)stopLiveUpdates();stopped=true;state.started=false;state.items=[];state.count=0;dialog?.close();toast?.remove();document.querySelectorAll('[data-notice-slot],[data-notice-banner]').forEach(node=>node.replaceChildren());},resume(){stopped=false;state.sound=read(key(':sound'))==='1';},get items(){return state.items;}};
+ return {start,mount,mark,open,poll,async disconnect(){if(state.endpoint)try{await api('/notifications/unsubscribe','POST',{endpoint:state.endpoint});}catch{}this.stop();},stop(){if(updatesUrl)stopLiveUpdates();stopped=true;state.started=false;state.items=[];state.history=[];state.count=0;dialog?.close();toast?.remove();document.querySelectorAll('[data-notice-slot],[data-notice-banner]').forEach(node=>node.replaceChildren());},resume(){stopped=false;state.sound=read(key(':sound'))==='1';},get items(){return state.items;},get history(){return state.history;}};
 }

@@ -50,11 +50,11 @@ export function createGuestGroups({root,api,ensureSession,navigate,update,esc,ic
    +(summary?.open===false?'':tabButton('Ein Rudel gründen','rudel-create'))
    +((view==='evening')?feedback():'')+'</section>';
  }
- function inbox(){
+ function inbox({matches=()=>true}={}){
   if(!enabled()||!summary)return '';
   const requestCount=summary.requests.length;
-  return (requestCount?tabButton(requestCount===1?'Eine Beitrittsanfrage':requestCount+' Beitrittsanfragen','rudel-requests'):'')
-   +summary.groups.filter(active).map(group=>tabButton(esc(group.name)+(group.unread?'<small class="re-rudel-new">Neu</small>':''),'rudel-chat',group.id)).join('');
+  return (requestCount&&matches(true)?tabButton(requestCount===1?'Eine Beitrittsanfrage':requestCount+' Beitrittsanfragen','rudel-requests'):'')
+   +summary.groups.filter(group=>active(group)&&matches(group.unread)).map(group=>tabButton(esc(group.name)+(group.unread?'<small class="re-rudel-new">Neu</small>':''),'rudel-chat',group.id)).join('');
  }
  function title(text,body='',parent='evening',backLabel='Mein Abend'){
   return back(backLabel,parent)+'<section data-rudel-panel><h1>'+esc(text)+'</h1>'+feedback()+body+'</section>';

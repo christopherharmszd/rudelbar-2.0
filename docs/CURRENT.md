@@ -1,3 +1,9 @@
+# Fotos, Postfach und Gäste-Einstieg · 30. November 2026
+
+**Fotos** zeigt die neuesten freigegebenen Beiträge zuerst. Die Gäste-Anzahl pro Seite ist unabhängig von der Leinwand, standardmäßig vier. **Beitrag teilen** öffnet beim ersten Mal die Fotofreigabe. Unter **Datenschutz & Freigaben** lässt sie sich widerrufen. Aufgenommene Fotos und Text bleiben beim Wechsel der Ansicht im Entwurf. Eigene Beiträge werden im Detail gelöscht. Backstage kann Beiträge vor der Veröffentlichung prüfen. Bei neuen Abenden ist die Prüfung standardmäßig aus. Bereits freigegebene ältere Fassungen behalten die bisherige Prüfung bis zu einer ausdrücklichen Änderung.
+
+Das **Postfach** behält Rückmeldungen auch nach dem Lesen. **Alle**, **Ungelesen** und **Gelesen** filtern die Einträge. Glocke und Postfach nutzen denselben Nachrichtenstand. Teamantworten, eigene Nachrichten und Systemhinweise sind optisch unterscheidbar. **Heute** verwendet die Karten der übrigen App. **Meine Kontakte** führt zurück in denselben Abend. Die Leinwand-Steuerung kennzeichnet Galerie- und Kinorahmen als Einstellungen für **Ein Moment groß**.
+
 # Gäste-App und private Rudel · 30. November 2026
 
 **Heute** bündelt die freigegebenen Angebote. **Wo ist was?** zeigt Orte als Liste und bietet den optionalen Dorfplan an. **Mein Abend** enthält den Merkzettel und die eigenen Rudel, **Postfach** bündelt Gespräche, Beitrittsanfragen und Rückmeldungen des Teams. **Fotos** öffnet die Fotowand mit den vorhandenen Freigaben. Mein Profil bleibt oben.

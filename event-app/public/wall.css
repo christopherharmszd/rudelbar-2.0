@@ -54,3 +54,10 @@
 .rw-inline{margin-top:22px}
 .rw-inline .vm-sheet-body{padding:0;overflow:visible}
 .rw-inline .vm-sheet-foot{position:static}
+.rw-gallery-actions,.rw-gallery-pages{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}
+.rw-gallery-actions .re-btn,.rw-gallery-pages .re-btn{width:auto;min-height:44px}
+.rw-own-tile img{width:64px;height:64px;object-fit:cover;border-radius:8px}
+.rw-own-tile .re-tile-title{overflow-wrap:anywhere}
+.rw-frame-gallery .rw-mat{background:#eeeade;padding:clamp(8px,2vh,28px);border:2px solid #fff9e9}
+.rw-frame-cinema .rw-mat{background:#0d0d0d;padding:0;border:1px solid #514f48}
+.rw-frame-cinema .rw-focus-art{background:#0d0d0d}

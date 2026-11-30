@@ -4,9 +4,11 @@ import {sendPush} from './notifications.mjs';
 // neither an event id nor a notification id grants private access.
 export function createContextNotices(env,{resolve,pushAllowed,defer,transport,deliver=sendPush}){
  const db=env.LIVE_DB,first=(sql,args=[])=>db.prepare(sql).bind(...args).first(),run=(sql,args=[])=>db.prepare(sql).bind(...args).run(),all=async(sql,args=[])=>((await db.prepare(sql).bind(...args).all()).results||[]);
- async function list(person,{after=0,before=Number.MAX_SAFE_INTEGER}={}){
-  const rows=await all(`SELECT n.* FROM guest_context_events n LEFT JOIN guest_context_reads r ON r.participation_id=n.participation_id AND r.kind=n.kind AND r.object_id=n.object_id WHERE n.participation_id=? AND n.event_id=? AND n.expires_at>? AND n.seq>MAX(COALESCE(r.seen_seq,0),?) AND n.seq<=? AND n.seq=(SELECT MAX(x.seq) FROM guest_context_events x WHERE x.participation_id=n.participation_id AND x.kind=n.kind AND x.object_id=n.object_id AND x.seq<=?) ORDER BY n.seq DESC LIMIT 100`,[person.id,person.event_id,Date.now(),after,before,before]);
-  const items=[];for(const row of rows){const item=await resolve(person,row);if(!item)continue;const clock=await first("SELECT seq FROM guest_notice_clock WHERE source='context' AND source_seq=?",[row.seq]);items.push({...item,seq:row.seq,alertSeq:clock?.seq||0,createdAt:row.created_at});}return {items,count:items.length};
+ async function list(person,{after=0,before=Number.MAX_SAFE_INTEGER,includeRead=false}={}){
+  const rows=await all(`SELECT n.*,COALESCE(r.seen_seq,0) AS seen,COALESCE(c.seq,0) AS alertSeq FROM guest_context_events n LEFT JOIN guest_notice_clock c ON c.source='context' AND c.source_seq=n.seq LEFT JOIN guest_context_reads r ON r.participation_id=n.participation_id AND r.kind=n.kind AND r.object_id=n.object_id WHERE n.participation_id=? AND n.event_id=? AND n.expires_at>? AND n.seq>MAX(CASE WHEN ?=1 THEN 0 ELSE COALESCE(r.seen_seq,0) END,?) AND n.seq<=? AND n.seq=(SELECT MAX(x.seq) FROM guest_context_events x WHERE x.participation_id=n.participation_id AND x.kind=n.kind AND x.object_id=n.object_id AND x.seq<=?) ORDER BY n.seq DESC LIMIT 100`,[person.id,person.event_id,Date.now(),Number(includeRead),after,before,before]);
+  const history=[];for(const row of rows){const item=await resolve(person,row);if(item)history.push({...item,seq:row.seq,alertSeq:row.alertSeq,createdAt:row.created_at,unread:row.seq>row.seen});}
+  const items=history.filter(item=>item.unread);
+  return {items,count:items.length,...(includeRead?{history}:{})};
  }
  async function mark(person,{id,seq}){
   if(typeof id!=='string'||!Number.isSafeInteger(seq)||seq<0)throw Object.assign(Error('Ungültiger Lesestand.'),{status:400});
