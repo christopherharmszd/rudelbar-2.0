@@ -1,10 +1,10 @@
 import {watchLiveUpdates} from './live-updates.js';
 import {guestError,normalizeGuestError} from './guest-access.js';
 import {stripJpegMetadata} from './compact-jpeg.js';
-import {esc,wallCard,connectWall} from './wall-view.js';
+import {esc,connectWall} from './wall-view.js';
 
 const sha=async data=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),byte=>byte.toString(16).padStart(2,'0')).join('');
-const newDraft=()=>({text:'',external:false,file:null,preview:null,key:crypto.randomUUID()});
+const newDraft=()=>({text:'',file:null,preview:null,key:crypto.randomUUID()});
 const states={pending:'Beim Team',approved:'Veröffentlicht',hidden:'Nicht sichtbar',withdrawn:'Zurückgezogen'};
 const button=(label,action,secondary=false)=>'<button type="button" class="re-btn'+(secondary?' re-btn-secondary':'')+'" data-wall-action="'+action+'">'+label+'</button>';
 const back=(label,action)=>'<button type="button" class="re-back" data-wall-action="'+action+'">‹ '+label+'</button>';
@@ -56,7 +56,8 @@ export function createGuestWall({getEventId,accessCode,ensureSession,isOpen=()=>
   if(!host)node.innerHTML='<header class="vm-sheet-head"><h2>Fotos vom Abend</h2><button type="button" aria-label="Fotos schließen" data-wall-action="close">×</button></header>';
   body.className='vm-sheet-body';node.append(body);
   let page=permissions?'permissions':postId?'own-detail':mine?'mine':'gallery',selected=postId;
-  let markedSeq=0,own=null,data=null,error=null,info='',closed=false,busy=false,before=0,olderStack=[],feed=null,stopOwn=null,focusPopup=null,previewUrl='',previewFile=null;
+  let markedSeq=0,own=null,data=null,error=null,info='',closed=false,busy=false,feed=null,stopOwn=null,focusPopup=null,previewUrl='',previewFile=null;
+  let galleryPage=1,requestedPage=1,focusPage=false,swipeStart=null,lastSwipe=0;
 
   function draftPreview(){
    if(previewFile!==draft.preview){
@@ -68,13 +69,29 @@ export function createGuestWall({getEventId,accessCode,ensureSession,isOpen=()=>
   function showFeedback(){
    return error?guestError(error):info?'<p role="status" tabindex="-1" class="rw-submit-feedback">'+esc(info)+'</p>':'';
   }
+  function galleryNavigation(){
+   const total=data?.totalPages||1,current=data?.page||1;
+   if(total<2)return '';
+   const pageButton=(target,label,content,disabled=false,numbered=false)=>'<button type="button" class="re-btn re-btn-secondary" data-wall-page="'+target+'" aria-label="'+label+'"'+(disabled?' disabled':'')+(numbered&&target===current?' aria-current="page"':'')+'>'+content+'</button>';
+   const start=Math.min(Math.max(1,current-1),Math.max(1,total-2));
+   const numbers=[...new Set([1,...Array.from({length:Math.min(3,total)},(_,i)=>start+i),total])];
+   return '<nav class="rw-gallery-pages" aria-label="Fotoseiten">'+pageButton(current-1,'Vorherige Fotoseite','‹',current===1)
+    +numbers.map((n,i)=>(i>0&&n>numbers[i-1]+1?'<span aria-hidden="true">…</span>':'')+pageButton(n,'Seite '+n,String(n),false,true)).join('')
+    +pageButton(current+1,'Nächste Fotoseite','›',current===total)+'</nav><p class="re-small rw-page-position" role="status">Seite '+current+' von '+total+'</p>';
+  }
   function gallery(){
    const posts=(data?.posts||[]).filter(post=>post.expiresAt>Date.now());
    return '<div class="rw-gallery-actions">'+button(draft.file||draft.text?'Entwurf fortsetzen':'Beitrag teilen','compose')+button('Meine Beiträge','mine',true)+'</div>'
     +(data?.intro?'<p>'+esc(data.intro)+'</p>':'')
     +(!data?'<p class="re-small">Fotos und Grüße werden geladen …</p>':data.state!=='open'?'<p class="re-lead">Fotos und Grüße sind für diesen Abend geschlossen.</p>':
-     posts.length?'<div class="rw-explorer">'+posts.map(p=>'<button type="button" data-wall-focus="'+esc(p.id)+'" aria-label="Beitrag von '+esc(p.name)+' öffnen">'+wallCard(p,media)+'</button>').join('')+'</div>':'<p class="re-lead">Hier erscheinen Fotos und Grüße aus eurem Abend.</p>')
-    +'<div class="rw-gallery-pages">'+(olderStack.length?button('Neuere Beiträge','newer',true):'')+(data?.more?button('Ältere Beiträge anzeigen','older',true):'')+'</div>';
+     posts.length?'<div class="rw-explorer rw-guest-gallery" aria-label="Fotobeiträge" aria-busy="'+(galleryPage!==data.page)+'">'+posts.map(p=>'<button type="button" data-wall-focus="'+esc(p.id)+'" aria-label="Beitrag von '+esc(p.name)+' öffnen">'
+      +(p.hasPhoto?'<img src="'+esc(media(p.id))+'" alt="" decoding="async" loading="lazy">':'')+'<span class="rw-guest-caption">'
+      +(p.text?'<span class="rw-guest-copy">'+esc(p.text)+'</span>':'')+'<span class="rw-guest-credit">'+esc(p.name)+'</span></span></button>').join('')+'</div>':'<p class="re-lead">Hier erscheinen Fotos und Grüße aus eurem Abend.</p>')
+    +galleryNavigation();
+  }
+  function showGalleryPage(next,focus=false){
+   if(page!=='gallery'||next===galleryPage||next<1||next>(data?.totalPages||1))return;
+   galleryPage=next;focusPage=focus;body.querySelector('.rw-explorer')?.setAttribute('aria-busy','true');feed?.refresh();
   }
   function ownList(){
    return back('Fotos','gallery')+'<h2>Meine Beiträge</h2>'+(!own?'<p>Deine Beiträge werden geladen …</p>':
@@ -88,8 +105,15 @@ export function createGuestWall({getEventId,accessCode,ensureSession,isOpen=()=>
     '<p class="re-rudel-status">'+esc(states[post.status]||'')+'</p>'
     +(post.hasPhoto&&post.status!=='withdrawn'?'<img class="rw-composer-preview" src="'+esc(media(post.id))+'" alt="Dein Foto">':'')
     +(post.text?'<p class="re-message-copy">'+esc(post.text)+'</p>':'')
-    +'<div class="rw-gallery-actions">'+button('Beitrag löschen','confirm-delete',true)
-    +(post.externalConsent?button('Externe Freigabe zurückziehen','external',true):'')+'</div>');
+    +'<div class="rw-gallery-actions">'+button('Beitrag löschen','confirm-delete',true)+'</div>');
+  }
+  function externalChoice(manage){
+   const description='<p>Du kannst Rudelbar zusätzlich erlauben, deine ab jetzt geteilten Beiträge außerhalb dieses Abends zu verwenden, etwa auf der Rudelbar-Webseite oder in sozialen Medien. Deine Entscheidung gilt für diesen Abend. Du kannst sie jederzeit unter Datenschutz & Freigaben ändern.</p>';
+   const choices=manage?'<p class="re-rudel-status">'+(own.externalAllowed?'Du hast die externe Verwendung erlaubt.':own.externalEnabled?'Für frühere Beiträge besteht eine externe Freigabe.':'Die externe Verwendung ist nicht freigegeben.')+'</p>'
+    +(own.externalEnabled?button('Externe Freigabe zurückziehen','revoke-external',true):'')
+    +(own.open&&!own.externalAllowed?button('Externe Verwendung erlauben','allow-external',true):'')
+    :button('Externe Verwendung erlauben','allow-external')+button('Nur für diesen Abend','decline-external',true);
+   return '<section class="re-section"><h2>Externe Verwendung</h2>'+description+'<div class="rw-consent-actions">'+choices+'</div></section>';
   }
   function consent(){
    const manage=page==='permissions';
@@ -98,19 +122,20 @@ export function createGuestWall({getEventId,accessCode,ensureSession,isOpen=()=>
     +'<p>'+ (own.settings.moderation?'Das Team prüft deine Beiträge vor der Veröffentlichung.':'Deine Beiträge erscheinen nach dem Teilen direkt.')+' Gäste dieses Abends können sie in der App und auf der Leinwand sehen. Deine Freigabe kannst du später unter Datenschutz & Freigaben zurückziehen.</p>'
     +'<p>Im geschützten Archiv bleibt dein Beitrag bis zu '+own.settings.archiveDays+' Tage erhalten.</p>'
     +(own.settings.privacyUrl?'<p><a href="'+esc(own.settings.privacyUrl)+'" target="_blank" rel="noopener">Datenschutzinformationen öffnen</a></p>':'')
-    +(manage&&own.displayEnabled?'<p class="re-rudel-status">Deine Beiträge dürfen angezeigt werden.</p>'+button('Freigabe zurückziehen','confirm-consent',true):own.open?button('Zustimmen und '+(manage?'speichern':'weiter'),'allow'):'<p>Der Abend ist geschlossen.</p>');
+    +(manage&&own.displayEnabled?'<p class="re-rudel-status">Deine Beiträge dürfen angezeigt werden.</p>'+button('Freigabe zurückziehen','confirm-consent',true):own.open?button('Zustimmen und '+(manage?'speichern':'weiter'),'allow'):'<p>Der Abend ist geschlossen.</p>')
+    +(manage?externalChoice(true):'');
   }
   function composer(){
    if(!own)return back('Fotos','gallery')+'<p>Dein Beitrag wird vorbereitet …</p>';
    if(!own.displayAllowed)return consent();
+   if(!own.externalDecided)return back('Fotos','gallery')+externalChoice(false);
    const picture=draftPreview();
    return back('Fotos','gallery')+'<h2>Beitrag teilen</h2><form id="wall-composer" class="re-form"><div class="re-field"><label for="wall-text">Dein Gruß</label><textarea id="wall-text" name="text" rows="4" maxlength="1500">'+esc(draft.text)+'</textarea></div>'
     +'<div class="rw-photo-choices">'+button('Foto aufnehmen','camera',true)+button('Foto auswählen','library',true)+'</div>'
     +'<input type="file" data-wall-photo="camera" accept="image/jpeg,image/png,image/webp" capture="environment" hidden><input type="file" data-wall-photo="library" accept="image/jpeg,image/png,image/webp" hidden>'
     +'<p class="rw-photo-status re-small" data-wall-photo-status role="status"></p>'
     +(picture?'<img class="rw-composer-preview" src="'+esc(picture)+'" alt="Dein ausgewähltes Foto">'+button('Foto entfernen','remove-photo',true):'')
-    +'<details><summary>Externe Verwendung</summary><label class="rb-n-sound"><input type="checkbox" name="external" '+(draft.external?'checked':'')+'>Rudelbar darf diesen Beitrag außerhalb dieses Abends verwenden.</label></details>'
-    +'<button type="submit" class="re-btn">Beitrag teilen</button>'
+    +'<button type="submit" class="re-btn re-compact-action">Beitrag teilen</button>'
     +(draft.file||draft.text?button('Entwurf verwerfen','confirm-discard',true):'')+'</form>';
   }
   function draw(){
@@ -155,7 +180,9 @@ export function createGuestWall({getEventId,accessCode,ensureSession,isOpen=()=>
     allow:['display-consent',{enabled:true,policyVersion:own?.settings.policyVersion,clientKey:crypto.randomUUID()}],
     'confirm-consent':['display-consent',{enabled:false,clientKey:crypto.randomUUID()}],
     'confirm-delete':['delete',{id:selected}],
-    external:['external-consent',{id:selected,enabled:false}]
+    'allow-external':['event-external-consent',{enabled:true,policyVersion:own?.settings.policyVersion,clientKey:crypto.randomUUID()}],
+    'decline-external':['event-external-consent',{enabled:false,clientKey:crypto.randomUUID()}],
+    'revoke-external':['event-external-consent',{enabled:false,clientKey:crypto.randomUUID()}]
    }[action];
    if(!operation||busy)return;
    busy=true;error=null;info='';draw();
@@ -166,14 +193,14 @@ export function createGuestWall({getEventId,accessCode,ensureSession,isOpen=()=>
     if(route==='delete'){page='mine';info='Dein Beitrag wurde gelöscht.';await loadOwn();}
     else own=updated;
     if(action==='confirm-consent')info='Deine Freigabe wurde zurückgezogen.';
-    if(action==='external')info='Die externe Freigabe wurde zurückgezogen.';
+    if(action==='revoke-external')info='Die externe Freigabe wurde zurückgezogen.';
+    if(action==='allow-external'&&page==='permissions')info='Die externe Freigabe ist gespeichert.';
    }catch(problem){error=problem;}
    finally{busy=false;draw();body.querySelector('[role=alert],[role=status]')?.focus();}
   }
 
   node.addEventListener('input',event=>{
    if(event.target.name==='text')draft.text=event.target.value;
-   else if(event.target.name==='external')draft.external=event.target.checked;
    else return;
    draft.key=crypto.randomUUID();
   });
@@ -191,7 +218,8 @@ export function createGuestWall({getEventId,accessCode,ensureSession,isOpen=()=>
   node.addEventListener('click',async event=>{
    const target=event.target.closest('button');
    if(!target||busy)return;
-   if(target.dataset.wallFocus){showPhoto(target.dataset.wallFocus);return;}
+   if(target.dataset.wallFocus){if(Date.now()-lastSwipe>450)showPhoto(target.dataset.wallFocus);return;}
+   if(target.dataset.wallPage){showGalleryPage(Number(target.dataset.wallPage),true);return;}
    if(target.dataset.wallOwn){selected=target.dataset.wallOwn;markedSeq=0;noticeSeq=own?.posts.find(p=>p.id===selected)?.noticeSeq||0;await setPage('own-detail');return;}
    const action=target.dataset.wallAction;if(!action)return;
    if(action==='close'){node.close();return;}
@@ -202,12 +230,27 @@ export function createGuestWall({getEventId,accessCode,ensureSession,isOpen=()=>
     if(await confirm('Entwurf verwerfen','Dein Text und das ausgewählte Foto werden verworfen.')){draft=newDraft();await setPage('gallery');}
     return;
    }
-   if(action==='older'&&data?.more){olderStack.push(before);before=data.nextBefore;await feed?.refresh();return;}
-   if(action==='newer'&&olderStack.length){before=olderStack.pop();await feed?.refresh();return;}
    if(action==='confirm-delete'&&!await confirm('Beitrag löschen','Der Beitrag verschwindet aus der App und von der Leinwand.'))return;
    if(action==='confirm-consent'&&!await confirm('Freigabe zurückziehen','Deine bisherigen Beiträge werden für Gäste und auf der Leinwand ausgeblendet.'))return;
+   if(action==='revoke-external'&&!await confirm('Externe Freigabe zurückziehen','Die Freigabe für externe Verwendung endet für deine bisherigen und künftigen Beiträge dieses Abends. Bereits anderswo veröffentlichte Beiträge verschwinden dadurch nicht automatisch.'))return;
    await modify(action);
   });
+  node.addEventListener('keydown',event=>{
+   if(!event.target.closest('.rw-gallery-pages')||!['ArrowLeft','ArrowRight'].includes(event.key))return;
+   event.preventDefault();showGalleryPage(galleryPage+(event.key==='ArrowRight'?1:-1),true);
+  });
+  node.addEventListener('touchstart',event=>{
+   const touch=event.touches[0];
+   swipeStart=event.touches.length===1&&event.target.closest('.rw-explorer')?{x:touch.clientX,y:touch.clientY}:null;
+  },{passive:true});
+  node.addEventListener('touchcancel',()=>{swipeStart=null;},{passive:true});
+  node.addEventListener('touchend',event=>{
+   if(!swipeStart)return;
+   const touch=event.changedTouches[0],x=touch.clientX-swipeStart.x,y=touch.clientY-swipeStart.y;
+   swipeStart=null;
+   if(Math.abs(x)<48||Math.abs(x)<Math.abs(y)*1.3)return;
+   lastSwipe=Date.now();showGalleryPage(galleryPage+(x<0?1:-1));
+  },{passive:true});
   node.addEventListener('submit',async event=>{
    if(event.target.id!=='wall-composer')return;
    event.preventDefault();
@@ -219,9 +262,9 @@ export function createGuestWall({getEventId,accessCode,ensureSession,isOpen=()=>
    try{
     await ensureSession();
     const mediaId=await uploadDraft(submitted);
-    const result=await api('submit','POST',{text:submitted.text,mediaId,externalConsent:submitted.external,policyVersion:own.settings.policyVersion,clientKey:submitted.key});
+    const result=await api('submit','POST',{text:submitted.text,mediaId,policyVersion:own.settings.policyVersion,clientKey:submitted.key});
     if(draft===submitted)draft=newDraft();
-    page='gallery';
+    page='gallery';galleryPage=1;
     info=result.post.status==='pending'?'Dein Beitrag ist beim Team.':'Dein Beitrag ist veröffentlicht.';
     feed?.refresh();
    }catch(problem){error=problem;}
@@ -240,13 +283,18 @@ export function createGuestWall({getEventId,accessCode,ensureSession,isOpen=()=>
   if(preview){body.innerHTML='<p>Fotos und Grüße sind in der geöffneten Gäste-App verfügbar.</p>';return;}
   if(page!=='gallery')await setPage(page);
   if(closed)return;
-  feed=connectWall({stateUrl:()=>path('state',before?{before}:{}),
+  feed=connectWall({stateUrl:()=>{requestedPage=galleryPage;return path('state',{page:requestedPage});},
    socketUrl:()=>path('socket').replace(/^\//,(location.protocol==='https:'?'wss:':'ws:')+'//'+location.host+'/'),
    onState:next=>{
-    if(closed)return;
+    if(closed||requestedPage!==galleryPage)return;
     data=next;
+    galleryPage=next.page||1;
     if(focusPopup&&!next.posts.some(post=>post.id===focusPopup.dataset.postId))focusPopup.close();
-    if(page==='gallery')draw();
+    if(page==='gallery'){
+     draw();
+     if(focusPage)body.querySelector('[aria-current="page"]')?.focus({preventScroll:true});
+     focusPage=false;
+    }
    },
    onUnavailable:()=>{if(!closed&&page==='gallery'){data={state:'closed',posts:[]};focusPopup?.close();draw();}}
   });

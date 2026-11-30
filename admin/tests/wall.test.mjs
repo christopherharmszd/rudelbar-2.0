@@ -118,14 +118,48 @@ test('one evening consent supports repeated posts; the guest gallery pages newes
    assert.equal(post.status,'approved');ids.unshift(post.id);
   }
   const first=await s.wall.publicState('evening');
-  assert.deepEqual(first.posts.map(p=>p.id),ids.slice(0,4));assert.equal(first.more,true);
+  assert.deepEqual(first.posts.map(p=>p.id),ids.slice(0,4));assert.equal(first.more,true);assert.equal(first.page,1);assert.equal(first.totalPages,2);
   const older=await s.wall.publicState('evening','',null,{before:first.nextBefore});
   assert.deepEqual(older.posts.map(p=>p.id),ids.slice(4));assert.equal(older.more,false);
+  const second=await s.wall.publicState('evening','',null,{page:2});
+  assert.equal(second.page,2);assert.deepEqual(second.posts.map(p=>p.id),ids.slice(4));
+  assert.equal((await s.wall.publicState('evening','',null,{page:9})).page,2);
   const stage=await s.wall.publicState('evening','',null,{stage:true});
   assert.equal(stage.controls.density,12);assert.equal(stage.totalCount,6);
   assert.equal((await s.wall.setDisplayConsent(guest,{enabled:false,clientKey:crypto.randomUUID()})).displayAllowed,false);
   await assert.rejects(()=>s.wall.submit(guest,next()),bad(400));
   assert.deepEqual((await s.wall.publicState('evening')).posts,[]);
+ }finally{s.close();}
+});
+
+test('one external choice applies to later posts and withdrawal removes eligibility from existing posts too',async()=>{
+ const s=await setup();
+ try{
+  const guest=s.guests[0],other=s.guests[1];
+  const choice=(enabled)=>({enabled,policyVersion:'wall-v1',clientKey:crypto.randomUUID()});
+  const send=async(person,text)=>{
+   const value=input({text});delete value.displayConsent;delete value.externalConsent;
+   return (await s.wall.submit(person,value)).post.id;
+  };
+  await s.wall.setDisplayConsent(guest,choice(true));
+  await s.wall.setDisplayConsent(other,choice(true));
+  const prior=await send(guest,'Vor der Freigabe');
+  assert.equal((await s.wall.own(guest)).externalDecided,false);
+  const permit=choice(true);
+  const allowed=await s.wall.setEventExternalConsent(guest,permit);
+  assert.equal(allowed.externalAllowed,true);
+  assert.equal(allowed.posts.find(post=>post.id===prior).externalConsent,false);
+  const shared=[await send(guest,'Erster Beitrag'),await send(guest,'Zweiter Beitrag')];
+  assert.ok((await s.wall.own(guest)).posts.filter(post=>shared.includes(post.id)).every(post=>post.externalConsent));
+  const otherPost=await send(other,'Keine externe Freigabe');
+  assert.equal((await s.wall.own(other)).posts.find(post=>post.id===otherPost).externalConsent,false);
+  const withdrawn=await s.wall.setEventExternalConsent(guest,choice(false));
+  assert.equal(withdrawn.externalDecided,true);
+  assert.equal(withdrawn.externalEnabled,false);
+  assert.ok(withdrawn.posts.every(post=>post.displayConsent&&!post.externalConsent));
+  assert.equal((await s.wall.setEventExternalConsent(guest,permit)).externalAllowed,false);
+  const late=await s.wall.submit(guest,input({externalConsent:true}));
+  assert.equal((await s.wall.own(guest)).posts.find(post=>post.id===late.post.id).externalConsent,false);
  }finally{s.close();}
 });
 

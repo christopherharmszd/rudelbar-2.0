@@ -25,7 +25,7 @@ export function createGuestGroups({root,api,ensureSession,navigate,update,esc,ic
  let name='',message='',createKey=crypto.randomUUID(),sendKey=crypto.randomUUID();
 
  const button=(label,action,attrs='',secondary=false)=>'<button type="button" class="re-btn '+(secondary?'re-btn-secondary':'')+'" '+attrs+' data-rudel="'+action+'">'+label+'</button>';
- const tabButton=(label,action,value='')=>'<button type="button" class="re-tile re-rudel-tile" data-action="'+action+'" data-id="'+esc(value)+'"><span class="re-tile-copy"><strong class="re-tile-title">'+label+'</strong></span>'+icon('arrow-right')+'</button>';
+ const tabButton=(label,action,value='',symbol='users-round')=>'<button type="button" class="re-tile re-rudel-tile" data-action="'+action+'" data-id="'+esc(value)+'"><span class="re-icon">'+icon(symbol)+'</span><span class="re-tile-copy"><strong class="re-tile-title">'+label+'</strong></span>'+icon('arrow-right')+'</button>';
  const back=(label,action)=>'<button type="button" class="re-back" data-action="'+action+'">'+icon('chevron-left')+label+'</button>';
  const feedback=()=>error?guestError(error):info?'<p role="status" class="re-rudel-status">'+esc(info)+'</p>':'';
  const goGroup=(target)=>'data-id="'+esc(target)+'"';
@@ -54,7 +54,7 @@ export function createGuestGroups({root,api,ensureSession,navigate,update,esc,ic
   if(!enabled()||!summary)return '';
   const requestCount=summary.requests.length;
   return (requestCount&&matches(true)?tabButton(requestCount===1?'Eine Beitrittsanfrage':requestCount+' Beitrittsanfragen','rudel-requests'):'')
-   +summary.groups.filter(group=>active(group)&&matches(group.unread)).map(group=>tabButton(esc(group.name)+(group.unread?'<small class="re-rudel-new">Neu</small>':''),'rudel-chat',group.id)).join('');
+   +summary.groups.filter(group=>active(group)&&matches(group.unread)).map(group=>tabButton(esc(group.name)+(group.unread?'<small class="re-rudel-new">Neu</small>':''),'rudel-chat',group.id,'messages-square')).join('');
  }
  function title(text,body='',parent='evening',backLabel='Mein Abend'){
   return back(backLabel,parent)+'<section data-rudel-panel><h1>'+esc(text)+'</h1>'+feedback()+body+'</section>';
@@ -94,7 +94,7 @@ export function createGuestGroups({root,api,ensureSession,navigate,update,esc,ic
    'messages','Postfach');
  }
  function render(){
-  if(view==='rudel-create')return title('Ein Rudel gründen',preview?'<p>Rudel können in der geöffneten Gäste-App angelegt werden.</p>':'<form class="re-form" data-rudel-form="create"><div class="re-field"><label for="rudel-name">Name eures Rudels</label><input id="rudel-name" name="rudelName" value="'+esc(name)+'" maxlength="64" required></div><button type="submit" class="re-btn">Rudel gründen</button></form>','home','Heute');
+  if(view==='rudel-create')return title('Ein Rudel gründen',preview?'<p>Rudel können in der geöffneten Gäste-App angelegt werden.</p>':'<form class="re-form" data-rudel-form="create"><div class="re-field"><label for="rudel-name">Name eures Rudels</label><input id="rudel-name" name="rudelName" value="'+esc(name)+'" maxlength="64" required></div><button type="submit" class="re-btn re-compact-action">Rudel gründen</button></form>','home','Heute');
   if(view==='rudel-invite')return invitePage();
   if(view==='rudel-detail')return detailPage();
   if(view==='rudel-requests')return requestsPage();

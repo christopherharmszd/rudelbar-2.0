@@ -19,7 +19,7 @@
   const {stationInteraction}=await import(preview?'/abend-preview/station-actions.js?v=games1':'/station-actions.js?v=games1');
   const {resetGuestApp}=await import(preview?'/abend-preview/guest-reset.js':'/guest-reset.js');
   const {createGuestAccount}=await import(preview?'/abend-preview/guest-access.js?v=192-feedback':'/guest-access.js?v=192-feedback');
-  const {createGuestLive}=await import(preview?'/abend-preview/guest-live.js?v=192-feedback':'/guest-live.js?v=192-feedback');
+  const {createGuestLive}=await import(preview?'/abend-preview/guest-live.js?v=193-cards':'/guest-live.js?v=193-cards');
   const live=createGuestLive({root,screen,getExperience:()=>experience,getEventId:()=>activeEventId,getName:()=>state.name,accessCode,preview,navigate:(v,id)=>go(v,id),update:()=>render(),onAction:e=>analytics.track(e),onOpenChat:id=>social?.open({conversationId:id}),onOpenWall:(id,seq)=>memoryWall?.open({postId:id.slice(5),noticeSeq:seq}),onOpenRaffle:()=>raffle?.open(),onOpenPair:id=>encounters?.chat(id),getExtraInbox:filters=>[groups?.inbox(filters),social?.tiles(filters),encounters?.tiles(filters)].filter(Boolean).join(''),loadExtraInbox:()=>Promise.allSettled([social?.list(),encounters?.list(),groups?.loadSummary()]),onAuthRequired:()=>account?.invalidate()});
   const {createGuestSocial}=await import(preview?'/abend-preview/guest-social.js':'/guest-social.js');
   social=createGuestSocial({api:live.api,ensureSession:options=>account.ensure(options),preview,mark:(id,seq)=>live.mark(id,seq),onName:name=>{state.name=name;save();render();account?.check();}});
@@ -27,7 +27,7 @@
   encounters=createGuestEncounters({api:live.api,ensureSession:options=>account.ensure(options),isOpen:()=>!!experience,getEventId:()=>activeEventId,preview,mark:(id,seq)=>live.mark(id,seq)});
   const {createGuestRaffle}=await import(preview?'/abend-preview/guest-raffle.js':'/guest-raffle.js');
   raffle=createGuestRaffle({api:live.api,ensureSession:options=>account.ensure(options),isOpen:()=>!!experience,preview,mark:(id,seq)=>live.mark(id,seq)});
-  const {createGuestWall}=await import(preview?'/abend-preview/guest-wall.js?v=192-feedback':'/guest-wall.js?v=192-feedback');
+  const {createGuestWall}=await import(preview?'/abend-preview/guest-wall.js?v=193-cards':'/guest-wall.js?v=193-cards');
   memoryWall=createGuestWall({getEventId:()=>activeEventId,accessCode,ensureSession:options=>account.ensure(options),isOpen:()=>!!experience,preview,mark:(id,seq)=>live.mark(id,seq)});
   const {createGuestAnalytics}=await import(preview?'/abend-preview/guest-analytics.js':'/guest-analytics.js');
   const analytics=createGuestAnalytics({getEventId:()=>activeEventId,ensureSession:options=>account.ensure(options),preview,esc,placement:query.get('von')||'',isOpen:()=>!!experience});
@@ -41,7 +41,7 @@
     onChange:()=>updateProfileEntry(),
     features:()=>({wall:experience?.wall?.enabled||closedEvent?.wallEnabled,encounters:experience?.encounters?.enabled,contacts:experience?.encounters?.contactsEnabled||closedEvent?.contactsEnabled}),
     actions:{details:()=>social.profile(),notifications:()=>live.openNoticeSettings(),analysis:()=>analytics.preferences(),wall:()=>memoryWall.open({permissions:true}),contacts:()=>go('contacts'),encounters:()=>encounters.open(),restart:restartGuest}});
-  const {createGuestGroups,isRudelInvite}=await import(preview?'/abend-preview/guest-groups.js?v=192-feedback':'/guest-groups.js?v=192-feedback');
+  const {createGuestGroups,isRudelInvite}=await import(preview?'/abend-preview/guest-groups.js?v=193-cards':'/guest-groups.js?v=193-cards');
   const initialInvite=!preview&&isRudelInvite(query.get('einladung'))?query.get('einladung'):'';
   groups=createGuestGroups({root,api:live.api,ensureSession:options=>account.ensure(options),navigate:go,update:()=>render(),esc,icon,
     enabled:()=>experience?.features?.rudelGroups===true||!experience&&closedEvent?.rudelGroups===true,ready:()=>account.state.status==='active',
@@ -58,7 +58,7 @@
     const privacy=experience.communication?.privacyUrl||'',safePrivacy=/^https:\/\//i.test(privacy)||/^\/(?!\/)/.test(privacy);
     return `<section class="re-arrival-name">${arrivalHeading('Wie heißt du?')}<p class="re-arrival-lead">Dein Vorname reicht fürs Mitmachen.</p><form id="name-form" class="re-form"><div class="re-field"><label for="firstname">Dein Vorname</label><input id="firstname" name="firstname" type="text" maxlength="32" autocomplete="given-name" autocapitalize="words" spellcheck="false" inputmode="text" enterkeyhint="go" placeholder="z. B. Alex" value="${esc(state.name)}" aria-describedby="re-name-privacy" required></div><div class="re-arrival-privacy"><p id="re-name-privacy">Wir nutzen deine Angaben für deine Teilnahme an diesem Abend.</p>${safePrivacy?`<a href="${esc(privacy)}">Datenschutz</a>`:'<button type="button" data-action="privacy">Datenschutz</button>'}</div><button type="submit" class="re-btn">Los geht’s</button></form></section>`;
   }
-  function contactsLink(){return experience?.encounters?.contactsEnabled?tile('Meine Kontakte','Beidseitig bestätigte Begegnungen wiederfinden.','contact-round','contacts'):'';}
+  function contactsLink(){return experience?.encounters?.contactsEnabled?'<div class="re-evening-contacts">'+tile('Meine Kontakte','Beidseitig bestätigte Begegnungen wiederfinden.','contact-round','contacts')+'</div>':'';}
   function contactsPage(){
     const active=(contactState?.pairs||[]).filter(pair=>pair.state==='active');
     return `<button type="button" class="re-back" data-action="evening">${icon('chevron-left')}Zurück zu Mein Abend</button>`+heading('','Meine Kontakte','Hier findest du Menschen wieder, mit denen ihr beide Kontakt halten möchtet.')
@@ -115,7 +115,10 @@
     if(!selected)return home();
     return back()+heading('',selected)+`<div class="re-stack re-section">${offers().filter(item=>item.category===selected).map(contentTile).join('')}</div>`;
   }
-  function saveButton(kind,id){const saved=state.saved.some(s=>s.kind===kind&&s.id===id);return button(saved?`${icon('check')} Für meinen Abend gemerkt`:`${icon('heart')} Für meinen Abend merken`,'bookmark',`data-kind="${kind}" data-id="${id}"`,saved);}
+  function saveButton(kind,id){
+    const saved=state.saved.some(row=>row.kind===kind&&row.id===id);
+    return `<button type="button" class="re-text-link re-game-bookmark" data-action="bookmark" data-kind="${esc(kind)}" data-id="${esc(id)}" aria-label="Für meinen Abend merken" aria-pressed="${saved}">${icon(saved?'check':'heart')} ${saved?'Gemerkt':'Merken'}</button>`;
+  }
   function gameStand(game){
     const places=(experience.map?.layout?.booths||[]).flatMap(booth=>{
       const offer=booth.offers.find(o=>o.id===game.id&&o.type===game.sourceType);
@@ -127,17 +130,24 @@
     const g=games().find(g=>g.id===selected);
     if(!g||g.detailsEnabled===false)return activities();
     const stand=gameStand(g)?.booth,place=g.place||stand?.title;
-    const saved=state.saved.some(row=>row.kind==='game'&&row.id===g.id);
     const guide=(label,copy)=>copy?`<section class="re-game-guide"><h2>${label}</h2><p>${esc(copy)}</p></section>`:'';
     return back()+detailPhoto(g)+heading('',g.name,g.description)
       +(place?locationBox(place,g.host?'Ansprechperson: '+g.host:''):'')
       +`<div class="re-meta">${g.capacity?`<span>Bis zu ${g.capacity} Personen pro Runde</span>`:''}${g.minutes?`<span>Etwa ${g.minutes} Minuten</span>`:''}</div>`
       +guide('Spielmaterial',g.materialNote)+guide('Spielanleitung',g.rules)+guide('Bedienung oder Aufbau',g.setupGuide)
       +`<div class="re-stack re-section">${stand?`<button type="button" class="re-text-link re-game-bookmark" data-action="places">${icon('map-pin')} Wo ist was?</button>`:''}
-        <button type="button" class="re-text-link re-game-bookmark" data-action="bookmark" data-kind="game" data-id="${esc(g.id)}" aria-label="Für meinen Abend merken" aria-pressed="${saved}">${icon(saved?'check':'heart')} ${saved?'Gemerkt':'Merken'}</button></div>`
+        ${saveButton('game',g.id)}</div>`
       +stationContact(g.sourceType,g.id,{includeMap:false});
   }
-  function program(){const m=modules().find(m=>m.key===selected);if(!m||m.detailsEnabled===false)return activities();return back()+detailPhoto(m)+heading(m.time,m.title,m.description||'Komm dazu und genieße den Abend mit uns.')+locationBox(m.place||'Am Rudelbar-Wagen',m.host?'Ansprechperson: '+m.host:'Sprich einfach das Rudelbar-Team an.')+`<p class="re-lead">${m.kind==='dj'?`Du hast einen Musikwunsch? Sprich ${m.host?esc(m.host):'das Rudelbar-Team'} einfach vor Ort an.`:m.kind==='karaoke'?`Du möchtest etwas singen? Melde dich vor Ort bei ${m.host?esc(m.host):'das Rudelbar-Team'}. Allein oder gemeinsam: Trau dich ruhig.`:`Du möchtest mitmachen oder hast eine Frage? Sprich ${m.host?esc(m.host):'das Rudelbar-Team'} vor Ort an.`}</p>${stationContact('program',m.key)}${saveButton('program',m.key)}`;}
+  function program(){
+    const m=modules().find(item=>item.key===selected);
+    if(!m||m.detailsEnabled===false)return activities();
+    const actions=stationContact('program',m.key);
+    return back()+detailPhoto(m)+heading(m.time,m.title,m.description||'Komm dazu und genieße den Abend mit uns.')
+      +(m.place?locationBox(m.place,m.host?'Ansprechperson: '+m.host:''):'')
+      +(actions||'<p class="re-lead">Sprich das Rudelbar-Team einfach vor Ort an.</p>')
+      +`<div class="re-section">${saveButton('program',m.key)}</div>`;
+  }
   function evening(){
     const items=state.saved.map(s=>s.kind==='game'?{...games().find(g=>g.id===s.id),kind:s.kind}:{...modules().find(m=>m.key===s.id),kind:s.kind}).filter(item=>item.id||item.key);
     return heading('','Mein Abend')+`<section class="re-section"><h2>Gemerkt</h2><div class="re-stack re-section">${items.map(item=>tile(item.name||item.title,item.place||item.time,item.icon||'music-2',item.kind==='game'?'game':'program',`data-id="${esc(item.id||item.key)}"`)).join('')||'<p class="re-lead">Hier stehen die Angebote, die du dir für den Abend merkst.</p>'}</div></section>`+groups.entry()+contactsLink();
@@ -150,7 +160,9 @@
   }
   function stationContact(type,id,{includeMap=true}={}){
     const rows=(experience?.stations||[]).filter(s=>s.offerType===type&&s.offerId===id).flatMap(s=>{const interaction=stationInteraction(s,experience);return interaction&&(includeMap||interaction.action!=='map')?[{station:s,interaction}]:[];});
-    return rows.length?'<div class="re-stack re-section re-station-contact">'+rows.map(({station:s,interaction:a})=>'<div>'+button(a.label,a.action,`${a.action==='station'?`data-id="${esc(s.id)}"`:''}${a.mode?` data-mode="${a.mode}"`:''}`)+`<p class="re-small">${esc(s.name)}${a.action==='station'?' · Antwort und Status in deinem Postfach.':''}</p></div>`).join('')+'</div>':'';
+    return rows.length?'<div class="re-stack re-section re-station-contact">'+rows.map(({station:s,interaction:a})=>
+      tile(a.label,a.action==='station'?'Antwort und Status findest du im Postfach.':a.description,a.icon,a.action,
+       `${a.action==='station'?`data-id="${esc(s.id)}"`:''}${a.mode?` data-mode="${a.mode}"`:''}`)).join('')+'</div>':'';
   }
   function asset(file){return preview?`/abend-preview/assets/${file}`:`/assets/${file}`;}
   function render(){
