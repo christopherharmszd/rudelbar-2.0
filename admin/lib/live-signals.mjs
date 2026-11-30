@@ -1,5 +1,5 @@
 export const LIVE_SIGNAL_INTERVAL=5000;
-export const LIVE_SIGNAL_TOPICS=new Set(['configuration','inbox','wall','rounds','encounters','raffle','moderation','security']);
+export const LIVE_SIGNAL_TOPICS=new Set(['configuration','inbox','wall','rounds','encounters','raffle','moderation','security','rudel']);
 export function topicsForSignals(viewer,rows){
  const result=new Set();
  for(const row of rows){

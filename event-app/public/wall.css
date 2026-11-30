@@ -50,3 +50,7 @@
 .rw-live-dialog .vm-sheet-body .rw-send-status{color:var(--rb-text);font-size:14px;line-height:1.5}
 .rw-live-dialog .rw-send-status:empty{display:none}
 @media(max-width:380px){.rw-photo-choices{grid-template-columns:1fr}}
+
+.rw-inline{margin-top:22px}
+.rw-inline .vm-sheet-body{padding:0;overflow:visible}
+.rw-inline .vm-sheet-foot{position:static}

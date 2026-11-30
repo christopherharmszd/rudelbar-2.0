@@ -1,5 +1,6 @@
 export {WallFeed} from './lib/wall-feed.mjs';
 export {LiveFeed} from './lib/live-feed.mjs';
+import {trimRudelMessages} from './lib/rudel-groups.mjs';
 import {liveSignalSocket,expireLiveSignals} from './lib/live-signals.mjs';
 import {encounterMediaFetch} from './lib/encounter-api.mjs';
 import {guestWallFetch,wallFor} from './lib/wall-api.mjs';
@@ -39,9 +40,9 @@ export class VisitorContent extends WorkerEntrypoint {
   async guestAction(action,input){
     try{
       const service=createLiveService({...this.env,MAIL_CONNECT:connect},runningContent(this.env),{defer:promise=>this.ctx.waitUntil(promise)});
-      if(!['session','mine','submit','guestUpdate','guestNotice','roundAction','guestAnalysis','guestLogout','guestProfile','conversation','raffle','encounter','socialConversation','encounterSession','guestContactsAction'].includes(action))return {status:404,error:'Nicht gefunden.'};
+      if(!['session','mine','submit','guestUpdate','guestNotice','roundAction','guestAnalysis','guestLogout','guestProfile','conversation','raffle','encounter','socialConversation','encounterSession','guestContactsAction','rudelAction'].includes(action))return {status:404,error:'Nicht gefunden.'};
       return {status:200,...await service[action](input)};
     }catch(error){return {status:error.status||503,error:error.status?error.message:'Die Nachricht konnte gerade nicht verarbeitet werden.'};}
   }
 }
-export default {fetch(request,env,ctx){return worker.fetch(request,{...env,MAIL_CONNECT:connect},ctx);},async scheduled(event,env,ctx){const client=createContentClient(env);const live=createLiveService(env,runningContent(env));ctx.waitUntil(live.notices.flush());ctx.waitUntil(live.raffles.retention());if(env.RUDELBAR_CONNECTED_SOCIAL==='1'){ctx.waitUntil(live.conversationPush.flush());ctx.waitUntil(live.wallNotices.flush());ctx.waitUntil(live.contextNotices.flush());ctx.waitUntil(live.contactNotices.flush());ctx.waitUntil(live.conversations.retention());ctx.waitUntil(live.socialRetention.run());}if(env.GUEST_MEDIA){const {wall,live:wallLive}=wallFor(env,runningContent(env));ctx.waitUntil(createWallArchive(env,{context:wallLive.internalContext,mayArchive:wall.mayArchive}).retention());}ctx.waitUntil(flushReleaseReceipts(client));ctx.waitUntil(createReporting(env.LIVE_DB).retention());ctx.waitUntil(createProviderMetrics(env).sync());ctx.waitUntil(expireLiveSignals(env));}};
+export default {fetch(request,env,ctx){return worker.fetch(request,{...env,MAIL_CONNECT:connect},ctx);},async scheduled(event,env,ctx){const client=createContentClient(env);const live=createLiveService(env,runningContent(env));ctx.waitUntil(live.notices.flush());ctx.waitUntil(live.raffles.retention());if(env.RUDELBAR_CONNECTED_SOCIAL==='1'){ctx.waitUntil(live.conversationPush.flush());ctx.waitUntil(live.wallNotices.flush());ctx.waitUntil(live.contextNotices.flush());ctx.waitUntil(live.contactNotices.flush());ctx.waitUntil(live.conversations.retention());ctx.waitUntil(live.socialRetention.run());}if(env.GUEST_MEDIA){const {wall,live:wallLive}=wallFor(env,runningContent(env));ctx.waitUntil(createWallArchive(env,{context:wallLive.internalContext,mayArchive:wall.mayArchive}).retention());}ctx.waitUntil(flushReleaseReceipts(client));ctx.waitUntil(createReporting(env.LIVE_DB).retention());ctx.waitUntil(createProviderMetrics(env).sync());ctx.waitUntil(expireLiveSignals(env));if(env.LIVE_DB&&new Date(event.scheduledTime).getUTCMinutes()===0)ctx.waitUntil(trimRudelMessages(env.LIVE_DB));}};

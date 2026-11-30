@@ -48,6 +48,15 @@ export default {
       if(url.pathname==='/api/guest/social'){action='socialConversation';args.operation=request.method==='GET'?(url.searchParams.has('contextId')?'read':'list'):input.operation;for(const key of ['contextId','before'])if(url.searchParams.has(key))args[key]=key==='before'?Number(url.searchParams.get(key)):url.searchParams.get(key);}
       if(url.pathname==='/api/guest/raffles'){action='raffle';args.operation=request.method==='GET'?(url.searchParams.get('operation')||'list'):input.operation;if(url.searchParams.has('aktion'))args.configId=url.searchParams.get('aktion');}
       if(url.pathname==='/api/guest/rounds')action='roundAction';
+      if(url.pathname==='/api/guest/rudel'){
+       action='rudelAction';
+       if(request.method==='GET'){
+        args.operation=url.searchParams.get('operation')||'list';
+        if(!['list','invitation','detail','chat'].includes(args.operation))return json(405,{error:'Bitte das Formular verwenden.'});
+        for(const field of ['invite','groupId','before'])args[field]=field==='before'?Number(url.searchParams.get(field)):url.searchParams.get(field);
+        args.accessCode=url.searchParams.get('zugang')||'';
+       }else if(!['create','request','approve','deny','remove','leave','transfer','rotate','send','mark'].includes(args.operation))return json(404,{error:'Nicht gefunden.'});
+      }
       if(url.pathname==='/api/guest/session'&&request.method==='POST')action='session';
       if(url.pathname==='/api/guest/requests')action=request.method==='GET'?'mine':'submit';
       const match=url.pathname.match(/^\/api\/guest\/requests\/([a-z0-9-]+)$/i);

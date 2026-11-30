@@ -275,3 +275,27 @@ noscript{display:block;padding:24px}
   .re-card-entry .re-card-variants { grid-row:2; }
   .re-card-entry > svg { grid-column:2; grid-row:1 / span 2; }
 }
+
+.re-location-list{padding:14px 0;border-bottom:1px solid var(--re-line)}
+.re-location-list h2{font-size:20px}
+.re-location-list p{margin-top:5px;color:var(--re-muted);line-height:1.55}
+.re-inbox-group{margin-top:24px}
+.re-inbox-group h2{font-size:20px;margin-bottom:10px}
+.re-rudel-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.re-rudel-actions .re-btn,.re-rudel-member-actions .re-btn{width:auto}
+.re-rudel-member-actions{display:flex;flex-wrap:wrap;gap:8px}
+.re-rudel-member-actions .re-btn{font-size:15px;min-height:44px;padding:8px 12px}
+.re-rudel-members,.re-rudel-thread{padding:0;margin:16px 0;list-style:none;display:grid;gap:10px}
+.re-rudel-members li,.re-rudel-message{background:var(--rb-surface);border:1px solid var(--re-line);border-radius:10px;padding:12px 14px}
+.re-rudel-members li>span{display:block;margin-bottom:8px;overflow-wrap:anywhere}
+.re-rudel-tile .re-tile-title{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px}
+.re-rudel-new{color:var(--re-gold);font:500 13px/1.3 var(--rb-font-ui)}
+.re-rudel-status,.re-rudel-audience{margin:12px 0}
+.re-rudel-overview h2{margin-bottom:10px}
+.re-rudel-message.is-mine{border-color:var(--rb-control-border);margin-left:14px}
+.re-rudel-message small{color:var(--re-muted)}
+.re-rudel-message p{margin-top:4px;white-space:pre-wrap;overflow-wrap:anywhere}
+.re-rudel-qr canvas{display:block;max-width:100%;height:auto!important;margin:12px auto}
+.re-rudel-qr input{width:100%;margin-top:6px}
+.re-nav button{position:relative}
+.re-inbox-count{position:absolute;top:3px;left:calc(50% + 8px);padding:1px 5px;border-radius:12px;background:var(--re-gold);color:var(--rb-night);font-size:11px}
