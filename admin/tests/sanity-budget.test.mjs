@@ -46,3 +46,22 @@ test('resource editing batches its five reads, then reloads in one query after t
   assert.equal(model.nodes[0].name,'Reithalle');
  }finally{globalThis.fetch=original;}
 });
+
+test('a one-day budget increase expires automatically at midnight UTC',async()=>{
+ const db=sqliteD1();
+ db.connection.exec(schema);
+ let now=Date.parse('2026-11-30T23:59:59Z');
+ const env={
+  LIVE_DB:db,RUDELBAR_SANITY_BUDGET:'1',SANITY_DAILY_REQUEST_LIMIT:2,SANITY_MONTHLY_REQUEST_LIMIT:50,
+  SANITY_OVERRIDE_UTC_DAY:'2026-11-30',SANITY_OVERRIDE_DAILY_LIMIT:3
+ };
+ const budget=createSanityBudget(env,{now:()=>now});
+ try{
+  await budget();await budget();await budget();
+  await assert.rejects(budget,{status:429});
+  now+=1000;
+  await budget();await budget();
+  await assert.rejects(budget,{status:429});
+  assert.equal((await sanityBudgetStatus(env)).counts.day_attempts,2);
+ }finally{db.connection.close();}
+});

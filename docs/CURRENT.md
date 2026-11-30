@@ -6,7 +6,7 @@ Der Reithallen-Ablauf benötigte im isolierten Vergleich 37 statt 116 Sanity-Auf
 
 # Redaktionsbudget · 30. November 2026
 
-Der Backstage-Zähler erreichte um 13:55 Uhr Berliner Zeit sein Tageslimit von 1.000 Sanity-Versuchen. Website-Builds und öffentliche CDN-Aufrufe laufen außerhalb dieses Zählers. Die vorhandene Gäste-Freigabe wird aus D1 geladen. Die Limits von 1.000 Versuchen je UTC-Tag und 20.000 je UTC-Monat bleiben bestehen.
+Der Backstage-Zähler erreichte um 13:55 Uhr Berliner Zeit sein Tageslimit von 1.000 Sanity-Versuchen. Website-Builds und öffentliche CDN-Aufrufe laufen außerhalb dieses Zählers. Die vorhandene Gäste-Freigabe wird aus D1 geladen. Die Limits von 1.000 Versuchen je UTC-Tag und 20.000 je UTC-Monat bleiben bestehen. Für den 30. November 2026 wurde auf Wunsch des Inhabers eine auf den UTC-Tag begrenzte Obergrenze von 2.000 aktiviert. Am 1. Dezember um 01:00 Uhr Berliner Zeit gilt automatisch wieder der Standardwert.
 
 Backstage lädt zusammengehörige Stand-, Katalog- und Veranstaltungsdaten gebündelt. In der isolierten Vergleichsmessung benötigte der Ablauf „Stand öffnen und speichern“ vorher 16 und danach 4 Anbieteraufrufe. Bei bereits geladener Zusammenstellung sind es 3. Die Prüfung der Revision beim Speichern und der Neuabruf nach einem Schreibvorgang bleiben erhalten.
 
