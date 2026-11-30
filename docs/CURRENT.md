@@ -1,8 +1,8 @@
-# Website Version 11 · zur Veröffentlichung vorbereitet · 30. November 2026
+# Website Version 11 · veröffentlicht · 30. November 2026
 
 Die freigegebene Gestaltung ist im Website-Build integriert. Beide Builds lesen ihre veröffentlichten Sanity-Inhalte. Die Website enthält die eigene App-Vorstellung, FAQ-Suche, Chris’ Teamprofil und Martins neue Telefonnummer. Der veröffentlichte Wakendorf-Termin aus der Produktionsredaktion erscheint auf der Startseite. Die Entwurfsauswahl und Zustandssimulation bleiben in der archivierten Vorschau.
 
-Backstage unterstützt Termin-Kurztext und Veranstaltungsbild sowie FAQ- und Presse-Pflege. Staging und Produktion wurden gebaut und mit je 16 Website-Tests geprüft. In Backstage bestanden 270 Tests. Im Browser wurden Startseite, Chris’ Teamprofil, FAQ-Suche und die Formularvalidierung geprüft. Der Backstage-Worker wurde für den Release gebaut. Seine Bereitstellung sowie der Wechsel der Produktionswebsite auf diesen Quellstand stehen noch aus.
+Backstage unterstützt Termin-Kurztext und Veranstaltungsbild sowie FAQ- und Presse-Pflege. Staging und Produktion wurden gebaut und mit je 16 Website-Tests geprüft. In Backstage bestanden 270 Tests. Im Browser wurden Startseite, Chris’ Teamprofil, FAQ-Suche und die Formularvalidierung geprüft. Website-Quelle `0520b0a7445c71c3a5b61bb42834eaad13d33bd2`, Produktionssteuerung `6ceb2154ac4a222620de6cd935cf181b3af7d56f` und Backstage `545d80ea-63e5-44fd-978d-4a7007abc800` sind veröffentlicht. Der [Produktionslauf](https://github.com/christopherharmszd/rudelbar-pages/actions/runs/46526386095) und die Live-Ausgabe wurden geprüft.
 
 # Fotos, Postfach und Gäste-Einstieg · 30. November 2026
 

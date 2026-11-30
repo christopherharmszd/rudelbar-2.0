@@ -42,7 +42,7 @@ Die Kopie nach app/dist/client/freigabe erfolgt ausschließlich im Staging-Workf
 4. Für die öffentliche Website ausschließlich den freigegebenen vollständigen SHA in `rudelbar-pages/.github/workflows/production.yml` ändern: sowohl `with.ref` als auch `RUDELBAR_SOURCE_SHA`. Keine fertigen Dateien in den Repository-Stamm kopieren.
 5. Nach ausdrücklichem Produktionsauftrag diese Änderung übernehmen, erfolgreichen Bau und Deployment abwarten und `https://rudelbar.de/site-manifest.json` sowie echte Seiten und Dateien prüfen.
 
-Die momentan freigegebene Website-Quelle ist `c5178a1b099fad1d7baee4013921d891925b1038` (Darstellungsfix vom 8. November 2026). Produktionssteuerung: `705ec03d775eee53444d4b251a6a3ed3f95a72ac`. Bau, Tests, Deployment und tatsächliche Ausgabe sind bestätigt. Vorherige Website-Quelle für den Rückweg: `ab5395d1e0a1bd0190564f6e32a9ee7066c221a9`. Worker wurden für diesen Website-Fix nicht veröffentlicht; die optionale Termin-Kurztextpflege im Backend bleibt geplant.
+Die aktive Website-Quelle ist `0520b0a7445c71c3a5b61bb42834eaad13d33bd2` (Freigabeversion 11 vom 30. November 2026). Produktionssteuerung: `6ceb2154ac4a222620de6cd935cf181b3af7d56f`. Backstage-Version: `545d80ea-63e5-44fd-978d-4a7007abc800`. Live geprüft: Startseite, Chris auf der Teamseite und im Backstage-Editor, App-Vorstellung, FAQ-Suche sowie Telefonnummer und Anruflinks in Footer, Kontakt, Impressum und Datenschutz. Rückfallstände: Website-Quelle `99b80aa832041c0bc0c13b1d179e365a861ddc74` und Backstage-Version `fda82b0f-760d-402c-89dc-e197d455a21f`.
 
 ## Worker getrennt warten
 
